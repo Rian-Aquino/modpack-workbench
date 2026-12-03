@@ -1,4 +1,6 @@
-import type { Loader, Mod, ModVersion } from './types';
+import { loaderMatches, type Loader, type ModInfo, type ModVersion } from './types';
+
+export { loaderMatches };
 
 const RELEASE_RE = /^\d+(\.\d+)+$/;
 export const isRelease = (v: string) => RELEASE_RE.test(v);
@@ -21,12 +23,6 @@ export function compareMc(a: string, b: string): number {
 }
 export const sortMcDesc = (vs: string[]) => [...vs].sort((a, b) => compareMc(b, a));
 
-export function loaderMatches(versionLoaders: string[], loader: Loader | string) {
-  if (versionLoaders.includes(loader)) return true;
-  if (loader === 'quilt' && versionLoaders.includes('fabric')) return true;
-  return false;
-}
-
 const TYPE_RANK = { release: 0, beta: 1, alpha: 2 } as const;
 
 /** Escolhe a melhor versão de um mod para o par (MC, loader): release > beta > alpha, depois a mais nova. */
@@ -41,14 +37,14 @@ export function pickVersion(versions: ModVersion[], mc: string, loader: Loader, 
 }
 
 /** O mod suporta (MC, loader)? Usa versões se houver; senão os metadados do projeto (aproximado). */
-export function supports(mod: Mod, versions: ModVersion[] | undefined, mc: string, loader: Loader): boolean | null {
+export function supports(mod: ModInfo, versions: ModVersion[] | undefined, mc: string, loader: Loader): boolean | null {
   if (versions?.length) return versions.some((v) => v.gameVersions.includes(mc) && loaderMatches(v.loaders, loader));
   if (!mod.gameVersions.length || !mod.loaders.length) return null;
   return mod.gameVersions.includes(mc) && loaderMatches(mod.loaders, loader);
 }
 
 /** Para cada versão de MC (release), quantos dos mods informados são compatíveis com o loader. */
-export function compatibilityTable(mods: Mod[], versionsByMod: Map<string, ModVersion[]>, loader: Loader) {
+export function compatibilityTable(mods: ModInfo[], versionsByMod: Map<string, ModVersion[]>, loader: Loader) {
   const counts = new Map<string, number>();
   for (const m of mods) {
     const vs = versionsByMod.get(m.id);

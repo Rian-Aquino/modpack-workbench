@@ -1,27 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import cytoscape, { type ElementDefinition } from 'cytoscape';
 import dagre from 'cytoscape-dagre';
-import { db, mrModId } from '../lib/db';
-import type { DepType, Mod } from '../lib/types';
-import { LOADERS } from '../lib/types';
-import { useTags } from '../components/common';
-import { ModEditor } from '../components/ModEditor';
+import { Center, Checkbox, Group, Paper, Select, Stack, Text, ThemeIcon } from '@mantine/core';
+import { IconHierarchy3, IconPackages } from '@tabler/icons-react';
+import { Page, PageHeader } from '../components/ui';
+import { LOADERS, mrModId, type DepType, type ModInfo } from '../lib/types';
+import { acceptedTags, tagColor, useModTags, usePairs, useTagIndex } from '../lib/community';
+import { isAccepted } from '../../shared/community';
+import { ModDrawer } from '../components/ModDrawer';
 import { loaderLabel } from '../lib/packCheck';
 import { loaderMatches } from '../lib/versions';
-import { addModrinthProjects } from '../lib/importer';
+import { searchMods, useMods, useSyncDeps } from '../lib/mods';
+import { usePacks } from '../lib/packs';
+import { useCurrentUser } from '../lib/auth';
 
 cytoscape.use(dagre);
 
-type EdgeKind = DepType | 'conflicts' | 'overlap';
+type EdgeKind = DepType | 'conflicts' | 'overlap' | 'maybe';
 
 export function GraphPage({ initialScope }: { initialScope?: string }) {
-  const mods = useLiveQuery(() => db.mods.toArray(), []);
-  const refs = useLiveQuery(() => db.refs.toArray(), []) ?? [];
-  const packs = useLiveQuery(() => db.packs.toArray(), []) ?? [];
-  const relations = useLiveQuery(() => db.relations.toArray(), []) ?? [];
-  const { tags, byId: tagById } = useTags();
-  const [scope, setScope] = useState(initialScope ?? 'catalog');
+  const { user } = useCurrentUser();
+  const { packs } = usePacks();
+  const index = useTagIndex();
+  const [scope, setScope] = useState(initialScope ?? '');
   const [loader, setLoader] = useState('');
   const [showOptional, setShowOptional] = useState(true);
   const [showExternal, setShowExternal] = useState(true);
@@ -32,69 +33,89 @@ export function GraphPage({ initialScope }: { initialScope?: string }) {
   useEffect(() => {
     if (initialScope) setScope(initialScope);
   }, [initialScope]);
+  // sem escopo escolhido: primeiro pack da conta
+  useEffect(() => {
+    if (!scope && packs?.length) setScope(`pack:${packs[0].id}`);
+  }, [scope, packs]);
+
+  // mods do escopo: os do pack, ou os que têm a tag (catálogo do servidor)
+  const [tagModIds, setTagModIds] = useState<string[]>([]);
+  useEffect(() => {
+    setTagModIds([]);
+    if (!scope.startsWith('tag:')) return;
+    let stale = false;
+    searchMods({ tag: scope.slice(4), limit: 100 })
+      .then((r) => !stale && setTagModIds(r.hits.map((m) => m.id)))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [scope]);
+  const scopeIdsRaw = useMemo(() => (scope.startsWith('pack:') ? (packs?.find((p) => p.id === scope.slice(5))?.modIds ?? []) : tagModIds), [scope, packs, tagModIds]);
+  const scopeMap = useMods(scopeIdsRaw);
+  const syncing = useSyncDeps(scopeIdsRaw);
+  const scopeMods = useMemo(() => scopeIdsRaw.map((id) => scopeMap.get(id)).filter((m): m is ModInfo => !!m && (!loader || !m.loaders.length || loaderMatches(m.loaders, loader))), [scopeIdsRaw, scopeMap, loader]);
+  const scopeIds = useMemo(() => scopeMods.map((m) => m.id), [scopeMods]);
+  const modTags = useModTags(scopeIds);
+  const pairs = usePairs(scopeIds, 'within');
+  const depIds = useMemo(() => [...new Set(scopeMods.flatMap((m) => m.depSummary.map((d) => mrModId(d.projectId))))].filter((id) => !scopeMap.has(id)), [scopeMods, scopeMap]);
+  const external = useMods(depIds);
 
   const elements = useMemo(() => {
-    if (!mods) return [];
-    const modById = new Map(mods.map((m) => [m.id, m]));
-    const refById = new Map(refs.map((r) => [r.id, r]));
-    let scopeMods: Mod[];
-    let restrictToEdges = false;
-    if (scope.startsWith('pack:')) {
-      const p = packs.find((x) => x.id === scope.slice(5));
-      scopeMods = (p?.modIds ?? []).map((id) => modById.get(id)).filter((m): m is Mod => !!m);
-    } else if (scope.startsWith('tag:')) {
-      scopeMods = mods.filter((m) => m.featureTags.includes(scope.slice(4)));
-    } else {
-      scopeMods = mods;
-      restrictToEdges = true;
-    }
-    if (loader) scopeMods = scopeMods.filter((m) => !m.loaders.length || loaderMatches(m.loaders, loader));
-    const inScope = new Set(scopeMods.map((m) => m.id));
-
+    const inScope = new Set(scopeIds);
     const edges: { from: string; to: string; kind: EdgeKind }[] = [];
     for (const m of scopeMods) {
-      for (const d of m.depSummary ?? []) {
-        if (loader && !d.loaders.some((l) => l === loader || (loader === 'quilt' && l === 'fabric'))) continue;
+      for (const d of m.depSummary) {
+        if (loader && !d.loaders.some((l) => loaderMatches([l], loader))) continue;
         if (d.type === 'optional' && !showOptional) continue;
         const to = mrModId(d.projectId);
         if (to === m.id) continue;
-        if (!modById.has(to) && !showExternal) continue;
+        if (!inScope.has(to) && !showExternal) continue;
         edges.push({ from: m.id, to, kind: d.type });
       }
     }
-    for (const r of relations) {
-      if (!inScope.has(r.fromModId) && !inScope.has(r.toModId)) continue;
-      if (r.type === 'optional' && !showOptional) continue;
-      edges.push({ from: r.fromModId, to: r.toModId, kind: r.type === 'requires' ? 'required' : r.type === 'conflicts' ? 'conflicts' : 'optional' });
+    // relações votadas pela comunidade
+    const resolved = new Set<string>();
+    for (const c of pairs) {
+      if (!isAccepted(c.up, c.down)) continue;
+      resolved.add([c.modA, c.modB].sort().join('|'));
+      if (c.kind === 'incompatible') edges.push({ from: c.modA, to: c.modB, kind: 'conflicts' });
+      else if (c.kind === 'redundant' && showOverlap) edges.push({ from: c.modA, to: c.modB, kind: 'overlap' });
     }
-    if (showOverlap && !restrictToEdges) {
-      for (const t of tags.filter((x) => x.exclusive)) {
-        const group = scopeMods.filter((m) => m.featureTags.includes(t.id));
-        for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) edges.push({ from: group[i].id, to: group[j].id, kind: 'overlap' });
-      }
+    // mesma capacidade, sem relação votada: possível sobreposição
+    if (showOverlap) {
+      const byCap = new Map<string, string[]>();
+      for (const m of scopeMods)
+        for (const sc of acceptedTags(modTags.get(m.id)))
+          if (index.byId.get(sc.tagId)?.kind === 'capability') byCap.set(sc.tagId, [...(byCap.get(sc.tagId) ?? []), m.id]);
+      for (const group of byCap.values())
+        for (let i = 0; i < group.length; i++)
+          for (let j = i + 1; j < group.length; j++) {
+            const key = [group[i], group[j]].sort().join('|');
+            if (resolved.has(key)) continue;
+            resolved.add(key);
+            edges.push({ from: group[i], to: group[j], kind: 'maybe' });
+          }
     }
 
-    const nodeIds = new Set<string>();
-    if (!restrictToEdges) scopeMods.forEach((m) => nodeIds.add(m.id));
+    const nodeIds = new Set<string>(scopeIds);
     for (const e of edges) {
       nodeIds.add(e.from);
       nodeIds.add(e.to);
     }
-
     const els: ElementDefinition[] = [];
     for (const id of nodeIds) {
-      const m = modById.get(id);
+      const m = scopeMap.get(id);
       if (m) {
-        const color = tagById.get(m.featureTags[0])?.color ?? '#5d6672';
-        els.push({ data: { id, label: m.name, color }, classes: inScope.has(id) ? '' : 'outside' });
+        const first = acceptedTags(modTags.get(m.id))[0];
+        els.push({ data: { id, label: m.name, color: first ? tagColor(index, first.tagId) : '#5d6672' } });
       } else {
-        const ref = refById.get(id.replace(/^mr-/, ''));
-        els.push({ data: { id, label: ref?.title ?? id.replace(/^mr-/, ''), color: '#2a2e35' }, classes: 'external' });
+        els.push({ data: { id, label: external.get(id)?.name ?? id.replace(/^mr-/, ''), color: '#2a2e35' }, classes: 'external' });
       }
     }
     edges.forEach((e, i) => els.push({ data: { id: `e${i}`, source: e.from, target: e.to }, classes: e.kind }));
     return els;
-  }, [mods, refs, packs, relations, tags, tagById, scope, loader, showOptional, showExternal, showOverlap]);
+  }, [scopeIds, scopeMods, scopeMap, external, pairs, modTags, index, loader, showOptional, showExternal, showOverlap]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -121,7 +142,6 @@ export function GraphPage({ initialScope }: { initialScope?: string }) {
             'text-outline-width': 2,
           },
         },
-        { selector: 'node.outside', style: { opacity: 0.55 } },
         { selector: 'node.external', style: { 'border-width': 1.5, 'border-style': 'dashed', 'border-color': '#8a919b', color: '#9aa1ab' } },
         { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#fff' } },
         { selector: 'edge', style: { width: 1.6, 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'arrow-scale': 0.9 } },
@@ -129,12 +149,11 @@ export function GraphPage({ initialScope }: { initialScope?: string }) {
         { selector: 'edge.optional', style: { 'line-color': '#4a9fe0', 'target-arrow-color': '#4a9fe0', 'line-style': 'dashed', opacity: 0.7 } },
         { selector: 'edge.embedded', style: { 'line-color': '#777', 'target-arrow-color': '#777', 'line-style': 'dotted' } },
         { selector: 'edge.incompatible, edge.conflicts', style: { 'line-color': '#e5534b', 'target-arrow-shape': 'tee', 'target-arrow-color': '#e5534b', width: 2.2 } },
-        { selector: 'edge.overlap', style: { 'line-color': '#d9a33b', 'line-style': 'dashed', 'target-arrow-shape': 'none', width: 2, 'curve-style': 'unbundled-bezier' } },
+        { selector: 'edge.overlap', style: { 'line-color': '#d9a33b', 'line-style': 'dashed', 'target-arrow-shape': 'none', width: 2.4, 'curve-style': 'unbundled-bezier' } },
+        { selector: 'edge.maybe', style: { 'line-color': '#d9a33b', 'line-style': 'dotted', 'target-arrow-shape': 'none', width: 1.5, opacity: 0.6, 'curve-style': 'unbundled-bezier' } },
         { selector: '.faded', style: { opacity: 0.12 } },
       ],
-      layout: (nodeCount > 600
-        ? { name: 'cose', animate: false }
-        : { name: 'dagre', rankDir: 'LR', nodeSep: 22, rankSep: 170, animate: false }) as cytoscape.LayoutOptions,
+      layout: (nodeCount > 600 ? { name: 'cose', animate: false } : { name: 'dagre', rankDir: 'LR', nodeSep: 22, rankSep: 170, animate: false }) as cytoscape.LayoutOptions,
     });
     cy.on('tap', 'node', (e) => {
       const n = e.target;
@@ -151,87 +170,60 @@ export function GraphPage({ initialScope }: { initialScope?: string }) {
     return () => cy.destroy();
   }, [elements]);
 
-  if (!mods) return null;
   const nodeCount = elements.filter((e) => !e.data.source).length;
-  const selMod = selected ? mods.find((m) => m.id === selected) : undefined;
-  const selRef = selected && !selMod ? refs.find((r) => mrModId(r.id) === selected) : undefined;
+  // tags com mods; a tag do escopo atual entra mesmo sem contagem (ex.: categoria vinda de um link)
+  const scopeTag = scope.startsWith('tag:') ? index.byId.get(scope.slice(4)) : undefined;
+  const tagOptions = index.votable.filter((t) => t.modCount > 0);
+  if (scopeTag && !tagOptions.includes(scopeTag)) tagOptions.unshift(scopeTag);
+  const scopeData = [
+    ...(user && packs?.length ? [{ group: 'Meus modpacks', items: packs.map((p) => ({ value: `pack:${p.id}`, label: p.name })) }] : []),
+    { group: 'Tag', items: tagOptions.map((t) => ({ value: `tag:${t.id}`, label: index.path(t.id) })) },
+  ];
 
   return (
-    <div className="page" style={{ maxWidth: 'none' }}>
-      <div className="page-head">
-        <div>
-          <h1>Grafo de dependências</h1>
-          <div className="legend">
+    <Page wide>
+      <PageHeader
+        title="Grafo de dependências"
+        description={
+          <span className="legend">
             <span className="req">exige</span>
             <span className="opt">opcional</span>
             <span className="inc">incompatível / conflito</span>
             <span className="emb">embutido</span>
-            <span style={{ color: '#d9a33b' }}>┅ mesma feature exclusiva</span>
-          </div>
-        </div>
-        <div className="row">
-          <select value={scope} onChange={(e) => setScope(e.target.value)}>
-            <option value="catalog">Catálogo (só mods com relações)</option>
-            {packs.length > 0 && (
-              <optgroup label="Modpacks">
-                {packs.map((p) => (
-                  <option key={p.id} value={`pack:${p.id}`}>
-                    {p.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <optgroup label="Feature">
-              {tags.map((t) => (
-                <option key={t.id} value={`tag:${t.id}`}>
-                  {t.name}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-          <select value={loader} onChange={(e) => setLoader(e.target.value)}>
-            <option value="">Todos loaders</option>
-            {LOADERS.map((l) => (
-              <option key={l} value={l}>
-                {loaderLabel(l)}
-              </option>
-            ))}
-          </select>
-          <label className="check small">
-            <input type="checkbox" checked={showOptional} onChange={(e) => setShowOptional(e.target.checked)} /> opcionais
-          </label>
-          <label className="check small">
-            <input type="checkbox" checked={showExternal} onChange={(e) => setShowExternal(e.target.checked)} /> fora do catálogo
-          </label>
-          <label className="check small">
-            <input type="checkbox" checked={showOverlap} onChange={(e) => setShowOverlap(e.target.checked)} /> sobreposição
-          </label>
-        </div>
-      </div>
+            <span className="ovl">redundantes (votado)</span>
+            <span className="may">mesma capacidade</span>
+          </span>
+        }
+      />
+      <Paper withBorder p="sm" mb="sm">
+          <Group gap="sm">
+            <Select w={280} leftSection={<IconPackages size={14} />} searchable placeholder="Escolha um pack ou uma tag…" value={scope || null} onChange={(v) => setScope(v ?? '')} data={scopeData} nothingFoundMessage="Nada encontrado" comboboxProps={{ width: 'max-content' }} />
+            <Select w={150} allowDeselect={false} value={loader} onChange={(v) => setLoader(v ?? '')} data={[{ value: '', label: 'Todos loaders' }, ...LOADERS.map((l) => ({ value: l, label: loaderLabel(l) }))]} />
+            <Checkbox size="xs" label="opcionais" checked={showOptional} onChange={(e) => setShowOptional(e.currentTarget.checked)} />
+            <Checkbox size="xs" label="dependências fora do escopo" checked={showExternal} onChange={(e) => setShowExternal(e.currentTarget.checked)} />
+            <Checkbox size="xs" label="sobreposição" checked={showOverlap} onChange={(e) => setShowOverlap(e.currentTarget.checked)} />
+          </Group>
+      </Paper>
       <div className="graph-wrap">
         <div ref={container} style={{ position: 'absolute', inset: 0 }} />
         {nodeCount === 0 && (
-          <div className="empty" style={{ position: 'absolute', inset: 40, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            Nada para mostrar. As dependências aparecem depois de baixar as versões dos mods (Catálogo → selecionar → “Baixar versões”).
-          </div>
-        )}
-        {selRef && (
-          <div className="card" style={{ position: 'absolute', top: 10, left: 10, maxWidth: 320 }}>
-            <b>{selRef.title}</b>
-            <p className="small muted">Fora do catálogo.</p>
-            <div className="row">
-              <a className="btn" href={`https://modrinth.com/mod/${selRef.slug}`} target="_blank" rel="noreferrer">
-                Abrir ↗
-              </a>
-              <button onClick={() => addModrinthProjects([selRef.id])}>+ Catálogo</button>
-            </div>
-          </div>
+          <Center style={{ position: 'absolute', inset: 0 }}>
+            <Stack align="center" gap="xs">
+              <ThemeIcon size={52} radius="xl" variant="light" color="gray">
+                <IconHierarchy3 size={26} />
+              </ThemeIcon>
+              <Text fw={600}>{scope ? 'Nada para mostrar aqui' : 'Escolha o que visualizar'}</Text>
+              <Text size="sm" c="dimmed" maw={360} ta="center">
+                {scope ? 'Este pack ou tag ainda não tem mods (ou eles foram filtrados pelo loader).' : 'Selecione um dos seus packs ou uma tag na barra acima para ver dependências, conflitos e sobreposições.'}
+              </Text>
+            </Stack>
+          </Center>
         )}
       </div>
-      <p className="small muted" style={{ marginTop: 6 }}>
-        {nodeCount} nós · clique num mod para destacar suas relações e editar.
-      </p>
-      {selMod && <ModEditor modId={selMod.id} onClose={() => setSelected(null)} />}
-    </div>
+      <Text size="xs" c="dimmed" mt={6}>
+        {nodeCount} nós{syncing > 0 && ` · baixando dependências de ${syncing} mod(s)…`} · clique num mod para destacar as relações e abrir a ficha.
+      </Text>
+      <ModDrawer modId={selected} onClose={() => setSelected(null)} onOpen={setSelected} />
+    </Page>
   );
 }

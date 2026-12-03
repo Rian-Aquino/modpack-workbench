@@ -1,34 +1,67 @@
 # Modpack Workbench
 
-Hub de ferramentas para montar modpacks de Minecraft: catálogo de mods, features para achar mods que fazem a mesma coisa, grafo de dependências e um montador de pack que avisa sobre problemas.
+Hub de ferramentas para montar modpacks de Minecraft: busca de mods com tags da comunidade por cima (para achar mods que fazem a mesma coisa), grafo de dependências e um montador de pack que avisa sobre problemas.
 
 ## Rodar
 
 ```powershell
 npm install
+copy server\.env.example server\.env   # depois preencha BETTER_AUTH_SECRET (veja o comentário no arquivo)
 npm run dev
 ```
 
-Abra http://localhost:5178. Os dados ficam no navegador (IndexedDB); use **Importar / Backup → Exportar backup** para salvar uma cópia.
+Abra http://localhost:5178. O `npm run dev` sobe o site (Vite, porta 5178) e a API (porta 8787) juntos; o Vite repassa `/api` para a API. Para subir só um deles: `npm run dev:web` ou `npm run dev:server`.
+
+**Onde ficam os dados:** tudo no servidor, em SQLite (`server/data/app.db`, fora do git): contas, packs de cada conta, tags, votos, relações entre mods e o catálogo de mods.
+
+**Como o catálogo se forma:** não existe lista para importar. Os mods entram no servidor (com os dados do Modrinth, versões e dependências) conforme alguém busca, abre, vota ou coloca num pack. Os que ainda não têm tag aparecem em **Tags → Mods sem tag** para a comunidade classificar.
+
+**Primeira conta = admin.** Se `ADMIN_EMAILS` estiver vazio, a primeira conta criada vira admin. Para começar do zero, apague `server/data/`.
+
+### Login com Google
+
+1. Em https://console.cloud.google.com/apis/credentials crie um "ID do cliente OAuth" do tipo **Aplicativo da Web**.
+2. URI de redirecionamento autorizado: `http://localhost:5178/api/auth/callback/google` (em produção, troque pelo seu domínio).
+3. Preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` em `server/.env` e reinicie a API. O botão aparece sozinho na tela de login.
+
+Discord, GitHub e Microsoft já estão ligados do mesmo jeito: basta preencher `<PROVEDOR>_CLIENT_ID` / `_SECRET`. Para outro provedor, adicione o nome em `SUPPORTED_SOCIAL` (`server/src/auth.ts`) e o rótulo em `PROVIDER_LABEL` (`src/pages/Login.tsx`).
+
+### Produção
+
+```powershell
+npm run build
+npm start
+```
+
+A API entrega o site compilado (`dist/`) na mesma porta. Defina `BETTER_AUTH_URL` com a URL pública.
 
 ## O que tem
 
 | Página | Para quê |
 |---|---|
-| **Catálogo** | Lista com filtros (loader, versão do MC, feature, fonte), ações em lote e ficha de cada mod (features, notas, dependências, relações manuais, mods com as mesmas features). |
-| **Adicionar mods** | Busca no Modrinth, colar um link ou criar uma entrada manual. |
-| **Importar / Backup** | Lê o HTML de favoritos exportado do Chrome/Edge/Firefox (mantém as pastas) ou uma lista de links. Links do CurseForge são procurados no Modrinth pelo mesmo slug e ficam marcados como "revisar". |
-| **Features** | Tags como "Geração de chunks", "LOD", "Culling". Uma tag **exclusiva** gera aviso quando 2 ou mais mods dela entram no mesmo pack. Tem sugestão automática para mods conhecidos e uma tela de triagem para mods sem feature. |
-| **Grafo** | Dependências exigidas, opcionais, incompatíveis e embutidas (do Modrinth) mais as relações manuais e a sobreposição de features. Mostra o catálogo, um pack ou uma feature. |
-| **Modpacks** | Escolha MC + loader. O pack avisa sobre versão incompatível, dependência faltando (com botão para importar e adicionar), conflito e feature duplicada. Mostra quais versões do MC atendem mais mods, permite fixar a versão de um mod e exporta **.mrpack**, Markdown ou CSV. |
+| **Catálogo** | Busca no Modrinth (texto, loader, versão do MC) com as tags da comunidade em cada resultado — ou "sem tag". Filtrar por tag ou categoria usa o catálogo do servidor. A ficha de cada mod tem votos de tags, relações com outros mods, compatibilidade, dependências e outros mods com a mesma capacidade. |
+| **Tags** | Taxonomia em árvore (categoria › capacidade › feature, mais características e ecossistemas), fila de mods sem tag, proposta de tags novas e moderação (fila de propostas, mesclar, papéis de usuário, histórico). |
+| **Grafo** | Dependências (Modrinth), relações votadas (incompatível, redundante) e mods com a mesma capacidade. Mostra um pack seu ou uma tag. |
+| **Modpacks** | Ficam na sua conta. Escolha MC + loader e adicione mods pela mesma busca do catálogo. O pack avisa sobre versão incompatível, dependência faltando (com botão para adicionar), mods incompatíveis/redundantes (votos da comunidade) e possível sobreposição quando dois mods têm a mesma capacidade — com botões para votar "são redundantes" ou "são complementares" ali mesmo. Exporta **.mrpack**, Markdown ou CSV. |
+
+## Como funcionam as tags
+
+- Cada voto é **concordo / discordo** em "este mod tem esta tag". A tag vale para o mod quando tem pelo menos 1 voto e 60% de concordância; a força exibida usa o limite inferior de Wilson, então muitos votos pesam mais que poucos.
+- Tags do tipo **capacidade** (◆) entram na detecção de redundância: dois mods do pack com a mesma capacidade geram um aviso até alguém votar se eles são redundantes ou complementares.
+- **Relações entre pares** (redundantes, complementares, incompatíveis, precisam de patch) também são votadas, com observação e link de fonte opcionais.
+- Qualquer usuário propõe tags; moderadores aprovam, editam, marcam como obsoletas ou mesclam.
 
 ## Stack
 
-Vite + React + TypeScript, Dexie (IndexedDB), Cytoscape (com dagre) para o grafo e JSZip para o .mrpack. Não tem backend: a API pública do Modrinth é chamada direto do navegador.
+- Site: Vite + React + TypeScript, Cytoscape (com dagre) e JSZip.
+- API: Hono em Node, Better Auth (e-mail/senha + OAuth), Kysely + better-sqlite3. Só a API fala com o Modrinth (com cache: projetos por 24 h, versões por 6 h).
 
 ## Estrutura
 
-- `src/lib/`: modelo de dados (`types.ts`, `db.ts`), cliente do Modrinth, importação, parser de favoritos, checagem do pack (`packCheck.ts`), versões e exportação
-- `src/lib/featureKb.ts`: features padrão e a base de mods conhecidos para sugestão (edite à vontade)
+- `src/lib/`: cache de mods (`mods.ts`), packs da conta (`packs.ts`), cache da comunidade (`community.ts`), checagem do pack (`packCheck.ts`), versões, exportação, login (`auth.ts`)
+- `src/lib/featureKb.ts`: sugestões de tag para mods conhecidos
+- `src/components/ModBrowser.tsx`: a busca com tags (usada no Catálogo e no "Adicionar mods" do pack); `ModDrawer.tsx`: a ficha do mod
 - `src/pages/`: uma página por seção
+- `shared/`: tipos usados pelo site e pela API (`mods.ts`, `community.ts`)
+- `server/src/`: API (`routes.ts`), catálogo de mods e busca (`mods.ts`), cliente do Modrinth (`modrinth.ts`), autenticação (`auth.ts`), banco e migrações (`db.ts`), taxonomia inicial (`seed.ts`)
 - `ROADMAP.md`: próximos passos (também aparece na página Roadmap)

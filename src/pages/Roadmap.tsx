@@ -1,4 +1,7 @@
+import { Card, Group, Progress, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core';
+import { IconCheck } from '@tabler/icons-react';
 import roadmap from '../../ROADMAP.md?raw';
+import { Page, PageHeader } from '../components/ui';
 
 /** Renderizador mínimo do ROADMAP.md (títulos e listas de tarefas). */
 export function RoadmapPage() {
@@ -10,28 +13,33 @@ export function RoadmapPage() {
     if (it && sections.length) sections[sections.length - 1].items.push({ done: it[1] === 'x', text: it[2] });
   }
   return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>Roadmap</h1>
-          <p className="muted">O que já existe e o que vem por aí. Editável em ROADMAP.md.</p>
-        </div>
-      </div>
-      <div className="grid2">
+    <Page>
+      <PageHeader title="Roadmap" description="O que já existe e o que vem por aí. Editável em ROADMAP.md." />
+      <SimpleGrid cols={{ base: 1, md: 2 }}>
         {sections.map((s) => (
-          <div key={s.title} className="card">
-            <h2>{s.title}</h2>
-            <div className="stack" style={{ gap: 4 }}>
+          <Card key={s.title}>
+            <Group justify="space-between" mb={6}>
+              <Title order={2}>{s.title}</Title>
+              <Text size="xs" c="dimmed">
+                {s.items.filter((i) => i.done).length}/{s.items.length}
+              </Text>
+            </Group>
+            <Progress value={s.items.length ? (s.items.filter((i) => i.done).length / s.items.length) * 100 : 0} size="sm" mb="md" />
+            <Stack gap={4}>
               {s.items.map((i) => (
-                <div key={i.text} className="small" style={{ color: i.done ? 'var(--text)' : 'var(--muted)' }}>
-                  <span style={{ color: i.done ? 'var(--accent)' : 'var(--muted)', marginRight: 6 }}>{i.done ? '✓' : '○'}</span>
-                  {i.text}
-                </div>
+                <Group key={i.text} gap={8} wrap="nowrap" align="flex-start">
+                  <ThemeIcon size={18} radius="xl" variant={i.done ? 'light' : 'default'} color={i.done ? 'grass' : 'gray'} mt={1}>
+                    {i.done ? <IconCheck size={12} /> : null}
+                  </ThemeIcon>
+                  <Text size="sm" c={i.done ? undefined : 'dimmed'}>
+                    {i.text}
+                  </Text>
+                </Group>
               ))}
-            </div>
-          </div>
+            </Stack>
+          </Card>
         ))}
-      </div>
-    </div>
+      </SimpleGrid>
+    </Page>
   );
 }

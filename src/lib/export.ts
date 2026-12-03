@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import type { Mod, ModVersion, Pack } from './types';
+import type { ModInfo as Mod, ModVersion, Pack } from './types';
 import { loaderLabel } from './packCheck';
 
 export function download(filename: string, data: Blob | string, type = 'text/plain') {
@@ -24,7 +24,7 @@ export async function exportMrpack(pack: Pack, mods: Map<string, Mod>, resolved:
   for (const id of pack.modIds) {
     const mod = mods.get(id);
     const v = resolved.get(id);
-    const f = v?.files.find((x) => x.primary) ?? v?.files[0];
+    const f = v?.file;
     if (!mod || !v || !f || !f.sha1 || !f.sha512) {
       skipped.push(mod?.name ?? id);
       continue;
@@ -44,7 +44,6 @@ export async function exportMrpack(pack: Pack, mods: Map<string, Mod>, resolved:
     game: 'minecraft',
     versionId: '1.0.0',
     name: pack.name,
-    summary: pack.notes || undefined,
     files,
     dependencies: {
       minecraft: pack.mcVersion,
@@ -60,7 +59,6 @@ export async function exportMrpack(pack: Pack, mods: Map<string, Mod>, resolved:
 
 export function exportMarkdown(pack: Pack, mods: Map<string, Mod>, resolved: Map<string, ModVersion | null>) {
   const lines = [`# ${pack.name}`, '', `Minecraft ${pack.mcVersion} · ${loaderLabel(pack.loader)}${pack.loaderVersion ? ' ' + pack.loaderVersion : ''}`, ''];
-  if (pack.notes) lines.push(pack.notes, '');
   lines.push(`| Mod | Versão | Link |`, `|---|---|---|`);
   for (const id of pack.modIds) {
     const m = mods.get(id);
@@ -77,7 +75,7 @@ export function exportCsv(pack: Pack, mods: Map<string, Mod>, resolved: Map<stri
     const m = mods.get(id);
     if (!m) continue;
     const v = resolved.get(id);
-    const f = v?.files.find((x) => x.primary) ?? v?.files[0];
+    const f = v?.file;
     rows.push([m.name, v?.versionNumber ?? '', f?.filename ?? '', m.url, m.source].map(esc).join(','));
   }
   download(`${safeName(pack.name)}.csv`, rows.join('\n'), 'text/csv');
