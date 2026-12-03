@@ -42,17 +42,3 @@ export function supports(mod: ModInfo, versions: ModVersion[] | undefined, mc: s
   if (!mod.gameVersions.length || !mod.loaders.length) return null;
   return mod.gameVersions.includes(mc) && loaderMatches(mod.loaders, loader);
 }
-
-/** Para cada versão de MC (release), quantos dos mods informados são compatíveis com o loader. */
-export function compatibilityTable(mods: ModInfo[], versionsByMod: Map<string, ModVersion[]>, loader: Loader) {
-  const counts = new Map<string, number>();
-  for (const m of mods) {
-    const vs = versionsByMod.get(m.id);
-    const set = new Set<string>();
-    if (vs?.length) {
-      for (const v of vs) if (loaderMatches(v.loaders, loader)) v.gameVersions.forEach((g) => set.add(g));
-    } else if (loaderMatches(m.loaders, loader)) m.gameVersions.forEach((g) => set.add(g));
-    for (const g of set) if (isRelease(g)) counts.set(g, (counts.get(g) ?? 0) + 1);
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || compareMc(b[0], a[0]));
-}

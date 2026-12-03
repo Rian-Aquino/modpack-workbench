@@ -6,7 +6,7 @@
  * - category: só agrupa (não recebe votos)
  * - capability: substitui/otimiza um sistema do jogo → dois mods com a mesma capacidade PODEM ser redundantes
  * - feature: adiciona/faz algo (biomas, estruturas, animações…) → mods convivem
- * - trait: característica (leve, só cliente, estilo vanilla…)
+ * - trait: característica (leve, biblioteca, estilo vanilla…)
  * - ecosystem: integração/addon (addon de Create, integração com JEI…)
  */
 export type TagKind = 'category' | 'capability' | 'feature' | 'trait' | 'ecosystem';
@@ -22,7 +22,7 @@ export const TAG_KIND_HELP: Record<TagKind, string> = {
   category: 'Só agrupa outras tags; não recebe votos.',
   capability: 'Substitui ou otimiza um sistema do jogo. Dois mods com a mesma capacidade podem ser redundantes — o montador avisa.',
   feature: 'Adiciona ou faz algo (biomas, estruturas, animações…). Mods com a mesma funcionalidade convivem.',
-  trait: 'Característica do mod: leve, só cliente, estilo vanilla…',
+  trait: 'Característica do mod: leve, biblioteca, estilo vanilla…',
   ecosystem: 'Integração ou addon de outro mod.',
 };
 

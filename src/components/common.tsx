@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Avatar, Badge, Combobox, Group, Loader, Text, TextInput, useCombobox } from '@mantine/core';
-import type { ModInfo } from '../lib/types';
+import { Avatar, Badge, Combobox, Group, Loader, Text, TextInput, Tooltip, useCombobox } from '@mantine/core';
+import { IconDeviceDesktop, IconDevicesPc, IconHelpCircle, IconServer } from '@tabler/icons-react';
+import { ENV_LABEL, envDetail, modEnv, type ModEnv, type ModInfo } from '../lib/types';
 import { searchMods } from '../lib/mods';
 
 export function ModIcon({ mod, size }: { mod: { iconUrl?: string | null; name: string }; size?: 'lg' | 'xl' }) {
@@ -20,6 +21,22 @@ export function SourceBadge({ mod }: { mod: Pick<ModInfo, 'source'> }) {
     <Badge size="xs" color="teal">
       Modrinth
     </Badge>
+  );
+}
+
+export const ENV_COLOR: Record<ModEnv, string> = { client: 'blue', server: 'orange', both: 'violet', unknown: 'gray' };
+export const ENV_ICON: Record<ModEnv, typeof IconServer> = { client: IconDeviceDesktop, server: IconServer, both: IconDevicesPc, unknown: IconHelpCircle };
+
+/** Selo do lado onde o mod roda: Cliente, Servidor ou Ambos. */
+export function EnvBadge({ mod, size = 'sm' }: { mod: Pick<ModInfo, 'clientSide' | 'serverSide'>; size?: 'xs' | 'sm' | 'md' }) {
+  const env = modEnv(mod);
+  const Icon = ENV_ICON[env];
+  return (
+    <Tooltip label={envDetail(mod)} multiline maw={260}>
+      <Badge size={size} color={ENV_COLOR[env]} variant="light" leftSection={<Icon size={size === 'xs' ? 10 : 12} />}>
+        {ENV_LABEL[env]}
+      </Badge>
+    </Tooltip>
   );
 }
 

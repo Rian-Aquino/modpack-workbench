@@ -1,6 +1,6 @@
 # Modpack Workbench
 
-Hub de ferramentas para montar modpacks de Minecraft: busca de mods com tags da comunidade por cima (para achar mods que fazem a mesma coisa), grafo de dependências e um montador de pack que avisa sobre problemas.
+Hub de ferramentas para montar modpacks de Minecraft: busca de mods com tags da comunidade por cima (para achar mods que fazem a mesma coisa), e um montador de pack que avisa sobre problemas e mostra os mods do pack em grafo.
 
 ## Rodar
 
@@ -39,10 +39,17 @@ A API entrega o site compilado (`dist/`) na mesma porta. Defina `BETTER_AUTH_URL
 
 | Página | Para quê |
 |---|---|
-| **Catálogo** | Busca no Modrinth (texto, loader, versão do MC) com as tags da comunidade em cada resultado — ou "sem tag". Filtrar por tag ou categoria usa o catálogo do servidor. A ficha de cada mod tem votos de tags, relações com outros mods, compatibilidade, dependências e outros mods com a mesma capacidade. |
+| **Catálogo** | Busca no Modrinth (texto, loader, versão do MC, lado) com as tags da comunidade em cada resultado — ou "sem tag". Filtrar por tag ou categoria usa o catálogo do servidor. A ficha de cada mod tem votos de tags, relações com outros mods, compatibilidade, dependências e outros mods com a mesma capacidade. |
 | **Tags** | Taxonomia em árvore (categoria › capacidade › feature, mais características e ecossistemas), fila de mods sem tag, proposta de tags novas e moderação (fila de propostas, mesclar, papéis de usuário, histórico). |
-| **Grafo** | Dependências (Modrinth), relações votadas (incompatível, redundante) e mods com a mesma capacidade. Mostra um pack seu ou uma tag. |
-| **Modpacks** | Ficam na sua conta. Escolha MC + loader e adicione mods pela mesma busca do catálogo. O pack avisa sobre versão incompatível, dependência faltando (com botão para adicionar), mods incompatíveis/redundantes (votos da comunidade) e possível sobreposição quando dois mods têm a mesma capacidade — com botões para votar "são redundantes" ou "são complementares" ali mesmo. Exporta **.mrpack**, Markdown ou CSV. |
+| **Modpacks** | Ficam na sua conta. Escolha MC + loader e adicione mods pela mesma busca do catálogo. O pack avisa sobre versão incompatível, dependência faltando (com botão para adicionar), mods incompatíveis/redundantes (votos da comunidade) e possível sobreposição quando dois mods têm a mesma capacidade — com botões para votar "são redundantes" ou "são complementares" ali mesmo. Cada mod mostra o **lado** onde roda e dá para filtrar a lista por ele. A visão **Grafo** do pack mostra dependências das versões escolhidas, relações votadas e mods com a mesma capacidade. Exporta **.mrpack**, Markdown ou CSV. |
+
+## Lado do mod (cliente / servidor / ambos)
+
+Não é tag: é uma propriedade única de cada mod, calculada a partir do que o Modrinth informa (`client_side` e `server_side`: obrigatório, opcional ou não suporta).
+
+- **Cliente**: não vai no servidor (ex.: Sodium, Iris).
+- **Servidor**: os jogadores não precisam instalar (ex.: Lithostitched).
+- **Ambos**: roda nos dois; a ficha diz se é obrigatório ou opcional em cada lado.
 
 ## Como funcionam as tags
 

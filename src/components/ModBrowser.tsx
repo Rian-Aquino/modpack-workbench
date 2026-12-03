@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Box, Button, CloseButton, Group, Loader, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
-import { IconAlertTriangle, IconBox, IconCheck, IconConfetti, IconDownload, IconFilterOff, IconPlus, IconPuzzle, IconRefresh, IconSearch, IconSearchOff, IconTag } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBox, IconCheck, IconConfetti, IconDevicesPc, IconDownload, IconFilterOff, IconPlus, IconPuzzle, IconRefresh, IconSearch, IconSearchOff, IconTag } from '@tabler/icons-react';
 import type { ModInfo, Pack } from '../lib/types';
-import { LOADERS } from '../lib/types';
+import { ENV_LABEL, ENVS, LOADERS, type KnownEnv } from '../lib/types';
 import { searchMods, useGameVersions } from '../lib/mods';
 import { acceptedTags, useModTags, usePairs, useTagIndex } from '../lib/community';
 import { loaderLabel } from '../lib/packCheck';
 import { isAccepted, PAIR_SHORT } from '../../shared/community';
-import { fmtDownloads, ModIcon } from './common';
+import { ENV_ICON, EnvBadge, fmtDownloads, ModIcon } from './common';
 import { AddToPackMenu } from './AddToPack';
 import { ModTagChips } from './community';
 import { Empty, LoadingRows } from './ui';
@@ -32,6 +32,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
   const [tag, setTag] = useState(initialTag ?? '');
   const [loader, setLoader] = useState<string>(pack?.loader ?? '');
   const [mc, setMc] = useState(pack?.mcVersion ?? '');
+  const [env, setEnv] = useState<KnownEnv | ''>('');
   const [hits, setHits] = useState<ModInfo[]>([]);
   const [total, setTotal] = useState(0);
   const [from, setFrom] = useState<'modrinth' | 'server'>('modrinth');
@@ -47,7 +48,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
     }
   }, [pack?.loader, pack?.mcVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const params = useMemo(() => ({ q: q.trim(), loader, mc, tag: tag && tag !== '__none' ? tag : undefined, untagged: tag === '__none' }), [q, loader, mc, tag]);
+  const params = useMemo(() => ({ q: q.trim(), loader, mc, env: env || undefined, tag: tag && tag !== '__none' ? tag : undefined, untagged: tag === '__none' }), [q, loader, mc, env, tag]);
 
   useEffect(() => {
     let stale = false;
@@ -120,11 +121,12 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
   );
 
   const sel = { comboboxProps: { width: 'max-content' as const } };
-  const filtered = !!tag || (pack ? loader !== pack.loader || mc !== pack.mcVersion : !!loader || !!mc);
+  const filtered = !!tag || !!env || (pack ? loader !== pack.loader || mc !== pack.mcVersion : !!loader || !!mc);
   const clear = () => {
     setTag('');
     setLoader(pack?.loader ?? '');
     setMc(pack?.mcVersion ?? '');
+    setEnv('');
   };
   const firstLoad = loading && hits.length === 0;
 
@@ -164,6 +166,19 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
             value={mc}
             onChange={(v) => setMc(v ?? '')}
             data={[{ value: '', label: 'Qualquer versão' }, ...(mc && !gameVersions.includes(mc) ? [mc, ...gameVersions] : gameVersions).map((v) => ({ value: v, label: v }))]}
+          />
+          <Select
+            {...sel}
+            w={150}
+            size="xs"
+            leftSection={(() => {
+              const I = env ? ENV_ICON[env] : IconDevicesPc;
+              return <I size={14} />;
+            })()}
+            allowDeselect={false}
+            value={env}
+            onChange={(v) => setEnv((v ?? '') as KnownEnv | '')}
+            data={[{ value: '', label: 'Qualquer lado' }, ...ENVS.map((e) => ({ value: e, label: ENV_LABEL[e] }))]}
           />
           {filtered && (
             <Button size="xs" variant="subtle" color="gray" leftSection={<IconFilterOff size={14} />} onClick={clear}>
@@ -228,6 +243,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
                       <Text fw={650} size={pack ? 'sm' : 'md'} className="mod-name">
                         {m.name}
                       </Text>
+                      <EnvBadge mod={m} size="xs" />
                       {added && (
                         <Badge size="sm" color="grass" leftSection={<IconCheck size={12} />}>
                           no pack

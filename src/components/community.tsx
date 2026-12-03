@@ -37,7 +37,8 @@ export function CTagChip({ index, tagId, score, onClick }: { index: TagIndex; ta
 
 /** Chips das tags aceitas de um mod; sem tag, mostra "sem tag" (ou nada, com `quiet`). */
 export function ModTagChips({ index, scores, max = 6, quiet }: { index: TagIndex; scores: ModTagScore[] | undefined; max?: number; quiet?: boolean }) {
-  const acc = acceptedTags(scores);
+  // só tags ativas (obsoletas, como as antigas "Só cliente", não aparecem)
+  const acc = acceptedTags(scores).filter((s) => index.active(s.tagId));
   if (!acc.length)
     return quiet ? null : (
       <Text size="xs" c="dimmed">
@@ -136,9 +137,9 @@ export function ModTagVoter({ mod }: { mod: ModInfo }) {
       </Text>
     );
 
-  const sorted = [...scores].sort((a, b) => Number(isAccepted(b.up, b.down)) - Number(isAccepted(a.up, a.down)) || b.up - b.down - (a.up - a.down));
+  const sorted = scores.filter((s) => index.active(s.tagId)).sort((a, b) => Number(isAccepted(b.up, b.down)) - Number(isAccepted(a.up, a.down)) || b.up - b.down - (a.up - a.down));
   const have = new Set(scores.map((s) => s.tagId));
-  const suggestions = suggestTags(mod.slug, mod.categories).filter((t) => !have.has(t) && index.byId.has(t));
+  const suggestions = suggestTags(mod.slug, mod.categories).filter((t) => !have.has(t) && index.active(t));
   const vote = (tagId: string, v: 1 | -1 | 0) => (user ? voteTag(mod.id, tagId, v) : goLogin());
 
   return (

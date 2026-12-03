@@ -2,7 +2,7 @@ import { db, sql } from './db.ts';
 import type { ModTable } from './db.ts';
 import { LOADER_CATS, modrinth, type MrProject, type MrSearchHit, type MrVersion } from './modrinth.ts';
 import { MIN_RATIO, MIN_VOTES } from '../../shared/community.ts';
-import { loaderMatches, mrModId, type DepSummary, type DepType, type ModInfo, type ModSearchParams, type ModSearchResult, type ModVersion } from '../../shared/mods.ts';
+import { ENV_SIDES, loaderMatches, modEnv, mrModId, type DepSummary, type DepType, type ModInfo, type ModSearchParams, type ModSearchResult, type ModVersion } from '../../shared/mods.ts';
 
 /**
  * Catálogo do servidor: os mods entram aqui conforme são buscados, abertos, votados ou postos num pack.
@@ -268,6 +268,8 @@ function acceptedModIds(tagIds?: string[]) {
     .groupBy(['mod_id', 'tag_id'])
     .having(sql<boolean>`sum(case when value = 1 then 1 else 0 end) >= ${MIN_VOTES} and sum(case when value = 1 then 1.0 else 0 end) / count(*) >= ${MIN_RATIO}`);
   if (tagIds) q = q.where('tag_id', 'in', tagIds);
+  // tags obsoletas não contam (ex.: "Só cliente", que virou a propriedade "lado" do mod)
+  else q = q.where('tag_id', 'not in', db.selectFrom('tag').select('id').where('status', 'in', ['deprecated', 'rejected']));
   return q;
 }
 
@@ -277,11 +279,14 @@ export async function searchMods(p: ModSearchParams): Promise<ModSearchResult> {
 
   // Sem filtro de tag: busca no Modrinth e guarda o que vier
   if (!p.tag && !p.untagged) {
-    const r = await modrinth.search(p.q ?? '', { loader: p.loader, mc: p.mc, offset, limit });
+    const r = await modrinth.search(p.q ?? '', { loader: p.loader, mc: p.mc, env: p.env, offset, limit });
     for (const h of r.hits) await upsertHit(h);
     const ids = r.hits.map((h) => mrModId(h.project_id));
     const rows = new Map((await db.selectFrom('mod').selectAll().where('id', 'in', ids.length ? ids : ['-']).execute()).map((x) => [x.id, x]));
-    return { hits: ids.filter((id) => rows.has(id)).map((id) => rowToMod(rows.get(id)!)), total: r.total_hits, from: 'modrinth' };
+    let hits = ids.filter((id) => rows.has(id)).map((id) => rowToMod(rows.get(id)!));
+    // o índice de busca do Modrinth às vezes discorda do cadastro do projeto: vale o cadastro (é o que aparece no site)
+    if (p.env) hits = hits.filter((m) => modEnv(m) === p.env);
+    return { hits, total: r.total_hits, from: 'modrinth' };
   }
 
   // Com filtro de tag (ou "sem tag"): só o que o servidor já conhece
@@ -295,6 +300,7 @@ export async function searchMods(p: ModSearchParams): Promise<ModSearchResult> {
     q = q.where(sql<boolean>`exists (select 1 from json_each(mod.loaders) where value in (${sql.join(accepted)}))`);
   }
   if (p.mc) q = q.where(sql<boolean>`exists (select 1 from json_each(mod.game_versions) where value = ${p.mc})`);
+  if (p.env) q = q.where('client_side', 'in', ENV_SIDES[p.env].client).where('server_side', 'in', ENV_SIDES[p.env].server);
   const total = Number((await q.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirst())?.n ?? 0);
   const rows = await q.selectAll().orderBy('downloads', 'desc').orderBy('name').limit(limit).offset(offset).execute();
   return { hits: rows.map(rowToMod), total, from: 'server' };

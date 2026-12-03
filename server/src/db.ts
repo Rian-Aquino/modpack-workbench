@@ -264,6 +264,14 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
       await db.schema.createIndex('pack_user').on('pack').column('user_id').execute();
     },
   },
+  {
+    // "Só cliente" / "Só servidor" viraram uma propriedade do mod (lado), vinda da plataforma.
+    // As tags ficam obsoletas (somem das buscas e chips); os votos antigos continuam guardados.
+    name: '003_side_tags_to_mod_env',
+    up: async (db) => {
+      await db.updateTable('tag').set({ status: 'deprecated', updated_at: Date.now() }).where('id', 'in', ['client-only', 'server-only']).execute();
+    },
+  },
 ];
 
 export async function migrateApp() {

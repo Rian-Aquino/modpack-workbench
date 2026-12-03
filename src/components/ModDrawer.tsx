@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, Box, Button, Drawer, Group, Loader, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core';
-import { IconArrowsExchange, IconDeviceDesktop, IconDownload, IconExternalLink, IconLink, IconPuzzle, IconReplace, IconServer, IconTags } from '@tabler/icons-react';
+import { IconArrowsExchange, IconDevicesPc, IconDownload, IconExternalLink, IconLink, IconPuzzle, IconReplace, IconTags } from '@tabler/icons-react';
 import type { ModInfo } from '../lib/types';
 import { searchMods, useModDeps, useMods } from '../lib/mods';
 import { acceptedTags, useModTags, useTagIndex } from '../lib/community';
 import { loaderLabel } from '../lib/packCheck';
 import { sortMcDesc } from '../lib/versions';
-import { fmtDownloads, ModIcon, SourceBadge } from './common';
+import { EnvBadge, fmtDownloads, ModIcon, SourceBadge } from './common';
+import { envDetail } from '../lib/types';
 import { ModTagChips, ModTagVoter, PairRelations } from './community';
 import { SectionTitle } from './ui';
 import { AddToPackMenu } from './AddToPack';
 
 const DEP_LABEL = { required: 'exige', optional: 'opcional', incompatible: 'incompatível', embedded: 'embutido' } as const;
-const SIDE = { required: 'obrigatório', optional: 'opcional', unsupported: 'não roda', unknown: '?' } as const;
+const SIDE = { required: 'obrigatório', optional: 'opcional', unsupported: 'não vai', unknown: '?' } as const;
 
 /** Gaveta lateral com a ficha do mod (`modId` vazio = fechada). */
 export function ModDrawer({ modId, onClose, onOpen }: { modId: string | null | undefined; onClose: () => void; onOpen: (id: string) => void }) {
@@ -116,10 +117,23 @@ function ModSheet({ modId, onClose, onOpen }: { modId: string; onClose: () => vo
             {mod.source === 'curseforge' ? 'CurseForge' : 'Modrinth'}
           </Button>
         </Group>
-        <SimpleGrid cols={3} spacing="xs">
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
+          <Paper withBorder p={10} radius="md">
+            <Group gap={4} c="dimmed" wrap="nowrap" mb={6}>
+              <IconDevicesPc size={14} />
+              <Text size="xs" c="dimmed">
+                Onde roda
+              </Text>
+            </Group>
+            <EnvBadge mod={mod} size="md" />
+            <Text size="xs" c="dimmed" mt={6}>
+              {envDetail(mod)}
+            </Text>
+            <Text size="xs" c="dimmed" mt={4}>
+              Cliente: {SIDE[mod.clientSide] ?? '?'} · Servidor: {SIDE[mod.serverSide] ?? '?'}
+            </Text>
+          </Paper>
           <Fact icon={<IconPuzzle size={14} />} label="Loaders" value={mod.loaders.map(loaderLabel).join(', ') || '—'} />
-          <Fact icon={<IconDeviceDesktop size={14} />} label="Cliente" value={SIDE[mod.clientSide] ?? '?'} />
-          <Fact icon={<IconServer size={14} />} label="Servidor" value={SIDE[mod.serverSide] ?? '?'} />
         </SimpleGrid>
         {releases.length > 0 && (
           <Group gap={4}>

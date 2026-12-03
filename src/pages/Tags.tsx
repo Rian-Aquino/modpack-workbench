@@ -8,7 +8,7 @@ import type { ModInfo } from '../lib/types';
 import { goLogin, isModerator, useCurrentUser } from '../lib/auth';
 import { api } from '../lib/api';
 import { go } from '../lib/router';
-import { fmtDownloads, ModIcon, SourceBadge } from '../components/common';
+import { EnvBadge, fmtDownloads, ModIcon, SourceBadge } from '../components/common';
 import { CTagChip, ModTagVoter, pct } from '../components/community';
 import { ActionLink, Empty, LoadingRows, Page, PageHeader, SectionTitle } from '../components/ui';
 import { TAG_KIND_HELP, TAG_KIND_LABEL, TAG_KINDS, wilson, type CommunityTag, type TagKind } from '../../shared/community';
@@ -426,6 +426,7 @@ function ProposeForm({ index }: { index: TagIndex }) {
 /** Fila de mods que o servidor já conhece e ainda não têm tag aceita (mais baixados primeiro). */
 function Triage() {
   const { user } = useCurrentUser();
+  const index = useTagIndex();
   const [queue, setQueue] = useState<ModInfo[] | null>(null);
   const [total, setTotal] = useState(0);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
@@ -450,7 +451,7 @@ function Triage() {
   // um mod continua na tela até a pessoa passar para o próximo, mesmo depois de ganhar tag
   const rest = queue.filter((m) => !skipped.has(m.id));
   const mod = rest[0];
-  const tagged = !!mod && acceptedTags(scores.get(mod.id)).length > 0;
+  const tagged = !!mod && acceptedTags(scores.get(mod.id)).some((s) => index.active(s.tagId));
 
   return (
     <Stack>
@@ -485,6 +486,7 @@ function Triage() {
                     {mod.name}
                   </Text>
                   <SourceBadge mod={mod} />
+                  <EnvBadge mod={mod} />
                   <Text size="xs" c="dimmed">
                     {fmtDownloads(mod.downloads)} downloads
                   </Text>

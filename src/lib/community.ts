@@ -85,6 +85,8 @@ export interface TagIndex {
   root: (id: string) => CommunityTag | undefined;
   /** tags que podem receber votos (não categorias, não rejeitadas/obsoletas) */
   votable: CommunityTag[];
+  /** a tag está em uso (aprovada ou proposta)? Obsoletas/rejeitadas ficam só no histórico. */
+  active: (id: string) => boolean;
   state: TagsState;
   error: string;
 }
@@ -131,6 +133,10 @@ export function useTagIndex(): TagIndex {
       path,
       root,
       votable: tags.filter((t) => t.kind !== 'category' && (t.status === 'approved' || t.status === 'proposed')).sort((a, b) => a.name.localeCompare(b.name)),
+      active: (id: string) => {
+        const st = byId.get(id)?.status;
+        return st === 'approved' || st === 'proposed';
+      },
       state: tagsState,
       error: tagsError,
     };

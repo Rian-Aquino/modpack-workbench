@@ -1,15 +1,14 @@
 import { useEffect } from 'react';
 import { ActionIcon, AppShell, Avatar, Badge, Box, Burger, Button, Group, Menu, NavLink, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconChevronUp, IconHierarchy3, IconLogin2, IconLogout, IconMap2, IconPackages, IconSearch, IconTags } from '@tabler/icons-react';
-import { useRoute } from './lib/router';
+import { IconChevronUp, IconLogin2, IconLogout, IconMap2, IconPackages, IconSearch, IconTags } from '@tabler/icons-react';
+import { go, useRoute } from './lib/router';
 import { CatalogPage } from './pages/Catalog';
 import { TagsPage } from './pages/Tags';
 import { LoginPage, ResetPasswordPage } from './pages/Login';
 import { authClient, goLogin, useCurrentUser } from './lib/auth';
 import { resetCommunity } from './lib/community';
 import { resetPacks, usePacks } from './lib/packs';
-import { GraphPage } from './pages/Graph';
 import { PackBuilderPage, PacksPage } from './pages/Packs';
 import { RoadmapPage } from './pages/Roadmap';
 import { BrandMark } from './components/ui';
@@ -18,14 +17,13 @@ const NAV = [
   { group: 'Explorar', items: [
     { path: 'catalog', label: 'Catálogo', hint: 'Buscar mods', icon: IconSearch },
     { path: 'tags', label: 'Tags', hint: 'Taxonomia da comunidade', icon: IconTags },
-    { path: 'graph', label: 'Grafo', hint: 'Dependências e conflitos', icon: IconHierarchy3 },
   ] },
   { group: 'Meu espaço', items: [{ path: 'packs', label: 'Modpacks', hint: 'Montar e exportar', icon: IconPackages }] },
   { group: 'Projeto', items: [{ path: 'roadmap', label: 'Roadmap', hint: 'O que vem por aí', icon: IconMap2 }] },
 ];
 
 export default function App() {
-  const [page = 'catalog', arg] = useRoute();
+  const [page = 'catalog', arg, sub] = useRoute();
   const { user, loading } = useCurrentUser();
   const [navOpen, nav] = useDisclosure(false);
   // votos "meus" e packs mudam com a sessão: recarrega
@@ -33,6 +31,10 @@ export default function App() {
     resetCommunity();
     resetPacks();
   }, [user?.id]);
+  // o grafo agora fica dentro do pack: links antigos (#/graph/pack:<id>) vão para lá
+  useEffect(() => {
+    if (page === 'graph') go(arg?.startsWith('pack:') ? `packs/${arg.slice(5)}/graph` : 'packs');
+  }, [page, arg]);
   // no celular, fecha o menu ao navegar
   useEffect(() => nav.close(), [page, arg]); // eslint-disable-line react-hooks/exhaustive-deps
   const { packs } = usePacks();
@@ -150,8 +152,7 @@ export default function App() {
         {(page === 'tags' || page === 'features') && <TagsPage arg={page === 'tags' ? arg : undefined} />}
         {page === 'login' && <LoginPage />}
         {page === 'reset-password' && <ResetPasswordPage />}
-        {page === 'graph' && <GraphPage initialScope={arg} />}
-        {page === 'packs' && (arg ? <PackBuilderPage packId={arg} /> : <PacksPage />)}
+        {page === 'packs' && (arg ? <PackBuilderPage packId={arg} view={sub === 'graph' ? 'graph' : 'list'} /> : <PacksPage />)}
         {page === 'roadmap' && <RoadmapPage />}
       </AppShell.Main>
     </AppShell>

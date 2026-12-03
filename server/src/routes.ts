@@ -5,7 +5,7 @@ import { audit, db } from './db.ts';
 import { ensureMod, getMods, getVersions, searchMods, syncVersions } from './mods.ts';
 import { modrinth } from './modrinth.ts';
 import { isAccepted, PAIR_KINDS, pairKey, TAG_KINDS, wilson, type CommunityTag, type ModTagScore, type PairClaim, type PairKind, type TagKind } from '../../shared/community.ts';
-import { LOADERS, MOD_ID_RE, type Loader, type Pack, type PackPatch } from '../../shared/mods.ts';
+import { ENVS, LOADERS, MOD_ID_RE, type KnownEnv, type Loader, type Pack, type PackPatch } from '../../shared/mods.ts';
 
 type Env = { Variables: { user: SessionUser | null } };
 export const api = new Hono<Env>();
@@ -77,6 +77,7 @@ api.get('/mods/search', async (c) => {
         mc: q.mc || undefined,
         tag: q.tag || undefined,
         untagged: q.untagged === '1',
+        env: ENVS.includes(q.env as KnownEnv) ? (q.env as KnownEnv) : undefined,
         offset: Number(q.offset) || 0,
         limit: Number(q.limit) || 20,
       }),

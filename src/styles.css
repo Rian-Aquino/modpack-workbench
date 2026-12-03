@@ -129,3 +129,14 @@ body {
 .legend .emb::before { border-color: #777; border-top-style: dotted; }
 .legend .ovl::before { border-color: #d9a33b; border-top-style: dashed; }
 .legend .may::before { border-color: #d9a33b; border-top-style: dotted; opacity: 0.7; }
+.legend .dot::before {
+  width: 10px;
+  height: 10px;
+  border: none;
+  border-radius: 3px;
+  background: var(--dot);
+}
+.legend .ext::before {
+  background: #2a2e35;
+  border: 1px dashed #8a919b;
+}

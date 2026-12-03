@@ -64,8 +64,6 @@ const TAXONOMY: Seed[] = [
     ['visual-effects', 'Efeitos visuais', 'feature'],
   ]],
   ['traits', 'Características', 'category', 'Como o mod é, não o que ele faz.', [
-    ['client-only', 'Só cliente', 'trait'],
-    ['server-only', 'Só servidor', 'trait'],
     ['library', 'Biblioteca / API', 'trait', 'Não faz nada sozinho; outros mods dependem dele.'],
     ['lightweight', 'Leve', 'trait'],
     ['vanilla-plus', 'Estilo vanilla+', 'trait'],

@@ -1,4 +1,4 @@
-import type { DepType, SideSupport } from '../../shared/mods.ts';
+import { ENV_SIDES, type DepType, type KnownEnv, type SideSupport } from '../../shared/mods.ts';
 
 /** Cliente da API do Modrinth usado pelo servidor (com limite de concorrência e espera em 429). */
 
@@ -101,8 +101,12 @@ export const modrinth = {
 
   versionsByIds: (ids: string[]) => get<MrVersion[]>(`/versions?ids=${enc(ids)}`),
 
-  search(query: string, opts: { loader?: string; mc?: string; offset?: number; limit?: number }) {
+  search(query: string, opts: { loader?: string; mc?: string; env?: KnownEnv; offset?: number; limit?: number }) {
     const facets: string[][] = [['project_type:mod']];
+    if (opts.env) {
+      facets.push(ENV_SIDES[opts.env].client.map((v) => `client_side:${v}`));
+      facets.push(ENV_SIDES[opts.env].server.map((v) => `server_side:${v}`));
+    }
     if (opts.loader) facets.push(opts.loader === 'quilt' ? ['categories:quilt', 'categories:fabric'] : [`categories:${opts.loader}`]);
     if (opts.mc) facets.push([`versions:${opts.mc}`]);
     const index = query.trim() ? 'relevance' : 'downloads';

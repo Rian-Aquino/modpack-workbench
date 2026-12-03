@@ -7,7 +7,8 @@
 - [x] Importação de favoritos do navegador (HTML exportado) e listas de links, com filtro por pasta
 - [x] Links do CurseForge: vínculo automático com o Modrinth pelo slug (marcado para revisão)
 - [x] Relações manuais: "exige", "opcional", "conflita com"
-- [x] Grafo de dependências (catálogo, por pack ou por tag)
+- [x] Grafo de dependências dentro do pack (versões escolhidas, conflitos, sobreposição)
+- [x] Lado do mod (cliente / servidor / ambos) vindo do Modrinth, com filtro no catálogo e no pack
 - [x] Montador de modpack: avisos de mods redundantes, dependência faltando, conflito e versão incompatível, com correção em 1 clique
 - [x] Ranking "melhor versão do MC" para os mods do pack
 - [x] Fixar versão específica de um mod no pack
@@ -40,7 +41,8 @@
 ## v0.5 — Montagem avançada
 - [ ] Resolver automaticamente dependências em cadeia ("adicionar tudo que falta")
 - [ ] Sugestões: "para esta capacidade, você tem estes mods no catálogo"
-- [ ] Separar mods de cliente / servidor no pack, exportar pacote de servidor
+- [ ] Exportar pacote só de servidor (sem os mods de cliente)
+- [ ] Votação da comunidade para o lado quando a plataforma não informa (ex.: CurseForge)
 - [ ] Configs e overrides (arquivos de config, datapacks, resource packs) no .mrpack
 - [ ] Comparar dois packs (diff de mods e versões)
 - [ ] Upgrade de pack: "o que falta para levar este pack para a versão X do MC?"
