@@ -7,7 +7,7 @@ import { go } from '../lib/router';
 export function CatalogPage({ openId }: { openId?: string }) {
   return (
     <Page>
-      <PageHeader title="Catálogo" description="Busque mods no Modrinth. As tags vêm da comunidade — abra um mod para votar ou adicionar tags." />
+      <PageHeader title="Catálogo" description="Busque mods no Modrinth ou no CurseForge. As tags vêm da comunidade — abra um mod para votar ou adicionar tags." />
       <ModBrowser onOpen={(id) => go(`catalog/${id}`)} />
       <ModDrawer modId={openId} onClose={() => go('catalog')} onOpen={(id) => go(`catalog/${id}`)} />
     </Page>

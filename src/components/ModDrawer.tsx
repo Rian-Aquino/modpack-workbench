@@ -7,7 +7,7 @@ import { acceptedTags, useModTags, useTagIndex } from '../lib/community';
 import { loaderLabel } from '../lib/packCheck';
 import { sortMcDesc } from '../lib/versions';
 import { EnvBadge, fmtDownloads, ModIcon, SourceBadge } from './common';
-import { envDetail } from '../lib/types';
+import { depModId, envDetail } from '../lib/types';
 import { ModTagChips, ModTagVoter, PairRelations } from './community';
 import { SectionTitle } from './ui';
 import { AddToPackMenu } from './AddToPack';
@@ -40,7 +40,7 @@ function Section({ title, icon, children }: { title: string; icon?: ReactNode; c
 function ModSheet({ modId, onClose, onOpen }: { modId: string; onClose: () => void; onOpen: (id: string) => void }) {
   const mod = useMods([modId]).get(modId);
   const { loading: depsLoading, deps } = useModDeps(modId);
-  const depMods = useMods(deps.map((d) => `mr-${d.projectId}`));
+  const depMods = useMods(deps.map((d) => depModId(d)!));
   const index = useTagIndex();
   const scores = useModTags([modId]).get(modId);
 
@@ -54,7 +54,12 @@ function ModSheet({ modId, onClose, onOpen }: { modId: string; onClose: () => vo
     let stale = false;
     setSiblings([]);
     if (!capsKey) return;
-    Promise.all(capsKey.split(',').slice(0, 3).map((tag) => searchMods({ tag, limit: 8 })))
+    Promise.all(
+      capsKey
+        .split(',')
+        .slice(0, 3)
+        .map((tag) => searchMods({ tag, limit: 8 })),
+    )
       .then((rs) => {
         if (stale) return;
         const seen = new Set([modId]);
@@ -173,7 +178,7 @@ function ModSheet({ modId, onClose, onOpen }: { modId: string; onClose: () => vo
         ) : (
           <Stack gap={4}>
             {deps.map((d) => {
-              const id = `mr-${d.projectId}`;
+              const id = depModId(d)!;
               const dm = depMods.get(id);
               return (
                 <Paper key={d.projectId} withBorder p={8} className="hover-card clickable" onClick={() => onOpen(id)}>

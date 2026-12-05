@@ -29,14 +29,17 @@ import {
 import {
   IconAlertTriangle,
   IconArrowLeft,
+  IconArrowsExchange,
   IconCheck,
   IconCircleCheck,
   IconCopy,
+  IconDoorExit,
   IconDots,
   IconDownload,
   IconFileTypeCsv,
   IconFileTypography,
   IconHierarchy3,
+  IconHistory,
   IconList,
   IconInfoCircle,
   IconLock,
@@ -49,18 +52,23 @@ import {
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
-import { ENV_LABEL, LOADERS, modEnv, mrModId, type Loader, type ModEnv, type Pack } from '../lib/types';
-import { EnvBadge, ModIcon } from '../components/common';
+import { depModId, ENV_LABEL, LOADERS, modEnv, type Loader, type ModEnv, type ModVersion, type Pack } from '../lib/types';
+import { EnvBadge, ModIcon, SourceBadge } from '../components/common';
 import { CTagChip, ModTagChips } from '../components/community';
 import { ModBrowser } from '../components/ModBrowser';
 import { ModDrawer } from '../components/ModDrawer';
 import { PackGraph } from '../components/PackGraph';
+import { PackVersions } from '../components/PackVersions';
+import { OwnModsCard } from '../components/OwnMods';
+import { LoaderVersionSelect } from '../components/LoaderVersionSelect';
 import { acceptedTags, createPair, useModTags, usePairs, useTagIndex, votePair } from '../lib/community';
 import { goLogin, useCurrentUser } from '../lib/auth';
-import { addToPack, createPack, deletePack, duplicatePack, updatePack, usePack, usePacks } from '../lib/packs';
-import { reloadVersions, useGameVersions, useModVersions, useMods } from '../lib/mods';
-import { checkPack, loaderLabel, type PackWarning } from '../lib/packCheck';
-import { loaderMatches, pickVersion } from '../lib/versions';
+import { addToPack, createPack, deletePack, duplicatePack, forgetPack, updatePack, usePack, usePacks } from '../lib/packs';
+import { removeMember } from '../lib/members';
+import { reloadVersions, useGameVersions, useModVersions, useMods, useVersionsById } from '../lib/mods';
+import { checkPack, exactRequirements, loaderLabel, resolveVersions, versionTarget, type PackWarning } from '../lib/packCheck';
+import { extraLoaders, GUEST_SUBSTITUTES, LOADER_BRIDGES } from '../../shared/bridges';
+import { loaderMatches } from '../lib/versions';
 import { exportCsv, exportMarkdown, exportMrpack } from '../lib/export';
 import { go } from '../lib/router';
 import { confirmAction, notifyError, notifyOk } from '../lib/notify';
@@ -160,6 +168,7 @@ export function PacksPage() {
 }
 
 function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | null; name: string } | undefined)[] }) {
+  const { user } = useCurrentUser();
   return (
     <Paper withBorder p="lg" className="hover-card clickable" onClick={() => go(`packs/${p.id}`)}>
       <Stack gap="sm">
@@ -171,6 +180,11 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
             <Group gap={6} mt={4}>
               <Badge variant="default">MC {p.mcVersion}</Badge>
               <Badge variant="light">{loaderLabel(p.loader)}</Badge>
+              {p.role === 'editor' && (
+                <Badge variant="outline" color="gray" tt="none">
+                  de {p.ownerName}
+                </Badge>
+              )}
             </Group>
           </Box>
           <Menu position="bottom-end" withinPortal>
@@ -190,21 +204,43 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
               >
                 Duplicar
               </Menu.Item>
-              <Menu.Item
-                color="red"
-                leftSection={<IconTrash size={16} />}
-                onClick={() =>
-                  confirmAction({
-                    title: 'Excluir pack',
-                    message: `O pack “${p.name}” será excluído da sua conta. Não dá para desfazer.`,
-                    confirmLabel: 'Excluir',
-                    danger: true,
-                    onConfirm: () => deletePack(p.id).catch((e) => notifyError(e.message)),
-                  })
-                }
-              >
-                Excluir
-              </Menu.Item>
+              {p.role === 'editor' ? (
+                <Menu.Item
+                  color="red"
+                  leftSection={<IconDoorExit size={16} />}
+                  onClick={() =>
+                    confirmAction({
+                      title: 'Sair do pack',
+                      message: `Você deixa de editar “${p.name}”. Para voltar, precisa de um convite novo de ${p.ownerName}.`,
+                      confirmLabel: 'Sair',
+                      danger: true,
+                      onConfirm: () =>
+                        user &&
+                        removeMember(p.id, user.id)
+                          .then(() => forgetPack(p.id))
+                          .catch((e) => notifyError(e.message)),
+                    })
+                  }
+                >
+                  Sair do pack
+                </Menu.Item>
+              ) : (
+                <Menu.Item
+                  color="red"
+                  leftSection={<IconTrash size={16} />}
+                  onClick={() =>
+                    confirmAction({
+                      title: 'Excluir pack',
+                      message: `O pack “${p.name}” será excluído da sua conta. Não dá para desfazer.`,
+                      confirmLabel: 'Excluir',
+                      danger: true,
+                      onConfirm: () => deletePack(p.id).catch((e) => notifyError(e.message)),
+                    })
+                  }
+                >
+                  Excluir
+                </Menu.Item>
+              )}
             </Menu.Dropdown>
           </Menu>
         </Group>
@@ -229,7 +265,7 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
           )}
           <Stack gap={0} align="flex-end">
             <Text size="sm" fw={600}>
-              {p.modIds.length} mod{p.modIds.length === 1 ? '' : 's'}
+              {p.modIds.length + (p.ownMods?.length ?? 0)} mod{p.modIds.length + (p.ownMods?.length ?? 0) === 1 ? '' : 's'}
             </Text>
             <Text size="xs" c="dimmed">
               {timeAgo(p.updatedAt)}
@@ -297,25 +333,35 @@ function McSelect({ value, onChange, options, label, size, w }: { value: string;
 
 // ---------------------------------------------------------------- montador
 
+export type PackView = 'list' | 'graph' | 'versions';
+
 const LEVEL_ICON: Record<string, ReactNode> = {
   error: <IconX size={16} />,
   warn: <IconAlertTriangle size={16} />,
   info: <IconInfoCircle size={16} />,
 };
 
-export function PackBuilderPage({ packId, view = 'list' }: { packId: string; view?: 'list' | 'graph' }) {
+export function PackBuilderPage({ packId, view = 'list' }: { packId: string; view?: PackView }) {
   const { user, loading } = useCurrentUser();
   const { pack, state } = usePack(packId);
   const ids = useMemo(() => pack?.modIds ?? [], [pack?.modIds]);
-  const { versions: versionsByMod, pending } = useModVersions(ids, pack?.loader ?? 'neoforge');
+  // versões do loader do pack e dos loaders que uma ponte poderia carregar (ex.: Fabric via Sinytra Connector)
+  const versionLoaders = pack ? [pack.loader, ...extraLoaders(pack.loader)].join(',') : 'neoforge';
+  const { versions: versionsByMod, pending } = useModVersions(ids, versionLoaders);
+  // versões exatas que camadas de tradução exigem (ex.: Roxy → voxy para Fabric 1.21.11)
+  const exactIds = useMemo(() => (pack ? [...exactRequirements(pack, versionsByMod).values()].map((r) => r.versionId) : []), [pack, versionsByMod]);
+  const exactVersions = useVersionsById(exactIds);
+  // como ficaria cada mod sem versão fixada (para o rótulo "auto")
+  const auto = useMemo(() => (pack ? resolveVersions({ ...pack, pinned: {} }, versionsByMod, exactVersions) : null), [pack, versionsByMod, exactVersions]);
 
   // dependências das versões escolhidas também precisam de nome
   const depIds = useMemo(() => {
     if (!pack) return [];
     const out = new Set<string>();
-    for (const id of ids) pickVersion(versionsByMod.get(id) ?? [], pack.mcVersion, pack.loader, pack.pinned[id])?.deps.forEach((d) => d.projectId && out.add(mrModId(d.projectId)));
+    for (const v of resolveVersions(pack, versionsByMod, exactVersions).resolved.values()) v?.deps.forEach((d) => depModId(d) && out.add(depModId(d)!));
+    for (const s of GUEST_SUBSTITUTES) out.add(s.by);
     return [...out].filter((x) => !ids.includes(x));
-  }, [pack, ids, versionsByMod]);
+  }, [pack, ids, versionsByMod, exactVersions]);
   const mods = useMods(useMemo(() => [...ids, ...depIds], [ids, depIds]));
 
   const index = useTagIndex();
@@ -335,8 +381,8 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
   }, [pack, tab]);
 
   const result = useMemo(
-    () => (pack ? checkPack({ pack, mods, versionsByMod, pending, community: { tagById: index.byId, modTags, pairs } }) : null),
-    [pack, mods, versionsByMod, pending, index, modTags, pairs],
+    () => (pack ? checkPack({ pack, mods, versionsByMod, exactVersions, pending, community: { tagById: index.byId, modTags, pairs } }) : null),
+    [pack, mods, versionsByMod, exactVersions, pending, index, modTags, pairs],
   );
   if (loading) return null;
   if (!user)
@@ -449,7 +495,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
           <>
             <SegmentedControl
               value={view}
-              onChange={(v) => go(v === 'graph' ? `packs/${pack.id}/graph` : `packs/${pack.id}`)}
+              onChange={(v) => go(v === 'list' ? `packs/${pack.id}` : `packs/${pack.id}/${v}`)}
               data={[
                 {
                   value: 'list',
@@ -464,6 +510,14 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                   label: (
                     <Group gap={6} wrap="nowrap">
                       <IconHierarchy3 size={16} /> Grafo
+                    </Group>
+                  ),
+                },
+                {
+                  value: 'versions',
+                  label: (
+                    <Group gap={6} wrap="nowrap">
+                      <IconHistory size={16} /> Versões
                     </Group>
                   ),
                 },
@@ -500,14 +554,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
           <Group gap="sm" wrap="wrap" align="flex-end">
             <McSelect label="Minecraft" size="xs" w={120} value={pack.mcVersion} onChange={(mcVersion) => update({ mcVersion })} options={gameVersions} />
             <Select label="Loader" size="xs" w={130} allowDeselect={false} data={LOADER_OPTIONS} value={pack.loader} onChange={(v) => v && update({ loader: v as Loader })} />
-            <TextInput
-              label="Versão do loader"
-              size="xs"
-              w={170}
-              placeholder="ex.: 21.1.77 (p/ exportar)"
-              value={pack.loaderVersion}
-              onChange={(e) => update({ loaderVersion: e.currentTarget.value })}
-            />
+            <LoaderVersionSelect loader={pack.loader} mc={pack.mcVersion} value={pack.loaderVersion} onChange={(loaderVersion) => update({ loaderVersion })} />
           </Group>
           <Group gap="sm" wrap="nowrap">
             <ThemeIcon size={40} radius="xl" variant="light" color={status.color}>
@@ -516,7 +563,8 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
             <Box>
               <Text fw={700}>{status.text}</Text>
               <Text size="xs" c="dimmed">
-                {pack.modIds.length} mod{pack.modIds.length === 1 ? '' : 's'} · {status.sub}
+                {pack.modIds.length} mod{pack.modIds.length === 1 ? '' : 's'}
+                {pack.ownMods?.length ? ` + ${pack.ownMods.length} próprio${pack.ownMods.length === 1 ? '' : 's'}` : ''} · {status.sub}
               </Text>
               {pack.modIds.length > 0 && (
                 <Text size="xs" c="dimmed">
@@ -535,130 +583,161 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
         </Alert>
       )}
 
-      {view === 'graph' ? (
+      {view === 'versions' ? (
+        <PackVersions pack={pack} mods={mods} resolved={result.resolved} pending={pending.size} errors={errors} />
+      ) : view === 'graph' ? (
         <Card p="md">
           <PackGraph pack={pack} mods={mods} resolved={result.resolved} warnLevel={modWarnLevel} onOpen={setEditing} />
         </Card>
       ) : (
         <Grid gap="lg" align="flex-start">
           <Grid.Col span={{ base: 12, lg: 7 }}>
-            <Card p="md">
-              <Tabs value={activeTab} onChange={(v) => v && setTab(v as 'pack' | 'add')} mb="md">
-                <Tabs.List>
-                  <Tabs.Tab value="pack" leftSection={<IconPackages size={16} />}>
-                    No pack ({pack.modIds.length})
-                  </Tabs.Tab>
-                  <Tabs.Tab value="add" leftSection={<IconPlus size={16} />}>
-                    Adicionar mods
-                  </Tabs.Tab>
-                </Tabs.List>
-              </Tabs>
-              {activeTab === 'add' ? (
-                <ModBrowser pack={pack} onAdd={(id) => addMods([id])} onOpen={setEditing} />
-              ) : !pack.modIds.length ? (
-                <Empty
-                  icon={<IconPackages size={26} />}
-                  title="Pack vazio"
-                  action={
-                    <Button leftSection={<IconPlus size={16} />} onClick={() => setTab('add')}>
+            <Stack gap="lg">
+              <Card p="md">
+                <Tabs value={activeTab} onChange={(v) => v && setTab(v as 'pack' | 'add')} mb="md">
+                  <Tabs.List>
+                    <Tabs.Tab value="pack" leftSection={<IconPackages size={16} />}>
+                      No pack ({pack.modIds.length})
+                    </Tabs.Tab>
+                    <Tabs.Tab value="add" leftSection={<IconPlus size={16} />}>
                       Adicionar mods
-                    </Button>
-                  }
-                >
-                  Busque mods filtrados para {pack.mcVersion} / {loaderLabel(pack.loader)}.
-                </Empty>
-              ) : (
-                <Stack gap="xs">
-                  <Group gap="xs" wrap="wrap">
-                    <SegmentedControl
-                      size="xs"
-                      value={envFilter}
-                      onChange={(v) => setEnvFilter(v as ModEnv | 'all')}
-                      data={[
-                        { value: 'all', label: `Todos (${pack.modIds.length})` },
-                        ...(['client', 'server', 'both', 'unknown'] as ModEnv[])
-                          .filter((e) => e !== 'unknown' || envCount.unknown > 0)
-                          .map((e) => ({ value: e, label: `${ENV_LABEL[e]} (${envCount[e]})` })),
-                      ]}
-                    />
-                    {pack.modIds.length > 8 && (
-                      <TextInput
+                    </Tabs.Tab>
+                  </Tabs.List>
+                </Tabs>
+                {activeTab === 'add' ? (
+                  <ModBrowser pack={pack} onAdd={(id) => addMods([id])} onOpen={setEditing} />
+                ) : !pack.modIds.length ? (
+                  <Empty
+                    icon={<IconPackages size={26} />}
+                    title="Pack vazio"
+                    action={
+                      <Button leftSection={<IconPlus size={16} />} onClick={() => setTab('add')}>
+                        Adicionar mods
+                      </Button>
+                    }
+                  >
+                    Busque mods filtrados para {pack.mcVersion} / {loaderLabel(pack.loader)}.
+                  </Empty>
+                ) : (
+                  <Stack gap="xs">
+                    <Group gap="xs" wrap="wrap">
+                      <SegmentedControl
                         size="xs"
-                        style={{ flex: 1, minWidth: 160 }}
-                        leftSection={<IconSearch size={14} />}
-                        placeholder="Filtrar por nome…"
-                        value={filter}
-                        onChange={(e) => setFilter(e.currentTarget.value)}
+                        value={envFilter}
+                        onChange={(v) => setEnvFilter(v as ModEnv | 'all')}
+                        data={[
+                          { value: 'all', label: `Todos (${pack.modIds.length})` },
+                          ...(['client', 'server', 'both', 'unknown'] as ModEnv[])
+                            .filter((e) => e !== 'unknown' || envCount.unknown > 0)
+                            .map((e) => ({ value: e, label: `${ENV_LABEL[e]} (${envCount[e]})` })),
+                        ]}
                       />
-                    )}
-                  </Group>
-                  {sortedIds.map((id) => {
-                    const m = mods.get(id);
-                    const v = result.resolved.get(id);
-                    const vs = versionsByMod.get(id) ?? [];
-                    const options = vs
-                      .filter((x) => x.gameVersions.includes(pack.mcVersion) && loaderMatches(x.loaders, pack.loader))
-                      .sort((a, b) => b.datePublished.localeCompare(a.datePublished))
-                      .filter((x, i) => i < 40 || x.id === pack.pinned[id]);
-                    const lvl = pending.has(id) ? 'pending' : (modWarnLevel.get(id) ?? 'ok');
-                    return (
-                      <Paper key={id} withBorder p="xs" pl="sm" className="hover-card">
-                        <Group gap="sm" wrap="nowrap">
-                          <Tooltip label={lvl === 'error' ? 'Tem problema — veja a verificação' : lvl === 'warn' ? 'Tem aviso' : lvl === 'pending' ? 'Verificando…' : 'OK'}>
-                            <ThemeIcon size={22} radius="xl" variant="light" color={lvl === 'error' ? 'red' : lvl === 'warn' ? 'yellow' : lvl === 'pending' ? 'gray' : 'grass'}>
-                              {lvl === 'error' ? <IconX size={13} /> : lvl === 'warn' ? <IconAlertTriangle size={13} /> : lvl === 'pending' ? <IconDownload size={13} /> : <IconCheck size={13} />}
-                            </ThemeIcon>
-                          </Tooltip>
-                          {m ? <ModIcon mod={m} /> : <Skeleton height={30} width={30} />}
-                          <Box style={{ flex: 1, minWidth: 0 }} className="clickable" onClick={() => setEditing(id)}>
-                            <Group gap={6} wrap="nowrap">
-                              <Text fw={600} size="sm" truncate className="mod-name">
-                                {m?.name ?? id}
+                      {pack.modIds.length > 8 && (
+                        <TextInput
+                          size="xs"
+                          style={{ flex: 1, minWidth: 160 }}
+                          leftSection={<IconSearch size={14} />}
+                          placeholder="Filtrar por nome…"
+                          value={filter}
+                          onChange={(e) => setFilter(e.currentTarget.value)}
+                        />
+                      )}
+                    </Group>
+                    {sortedIds.map((id) => {
+                      const m = mods.get(id);
+                      const v = result.resolved.get(id);
+                      const how = result.via.get(id);
+                      const vs = versionsByMod.get(id) ?? [];
+                      const autoV = auto?.resolved.get(id);
+                      // versões do MC + loader do pack; depois as que uma camada de tradução carrega; depois as demais (fixar à mão)
+                      const fits = (x: ModVersion) => x.gameVersions.includes(pack.mcVersion) && loaderMatches(x.loaders, pack.loader);
+                      const byDate = (a: ModVersion, b: ModVersion) => b.datePublished.localeCompare(a.datePublished);
+                      const keep = (x: ModVersion, i: number) => i < 40 || x.id === pack.pinned[id] || x.id === autoV?.id;
+                      const native = vs.filter(fits).sort(byDate).filter(keep);
+                      const extra = [...vs.filter((x) => !fits(x)), ...(autoV && !vs.some((x) => x.id === autoV.id) ? [autoV] : [])].sort(byDate).filter(keep);
+                      const options = [...native, ...extra];
+                      const viaName = how?.kind === 'exact' ? mods.get(how.by)?.name : how?.kind === 'bridge' ? LOADER_BRIDGES.find((b) => b.modId === how.bridge)?.name : undefined;
+                      const lvl = pending.has(id) ? 'pending' : (modWarnLevel.get(id) ?? 'ok');
+                      return (
+                        <Paper key={id} withBorder p="xs" pl="sm" className="hover-card">
+                          <Group gap="sm" wrap="nowrap">
+                            <Tooltip label={lvl === 'error' ? 'Tem problema — veja a verificação' : lvl === 'warn' ? 'Tem aviso' : lvl === 'pending' ? 'Verificando…' : 'OK'}>
+                              <ThemeIcon size={22} radius="xl" variant="light" color={lvl === 'error' ? 'red' : lvl === 'warn' ? 'yellow' : lvl === 'pending' ? 'gray' : 'grass'}>
+                                {lvl === 'error' ? <IconX size={13} /> : lvl === 'warn' ? <IconAlertTriangle size={13} /> : lvl === 'pending' ? <IconDownload size={13} /> : <IconCheck size={13} />}
+                              </ThemeIcon>
+                            </Tooltip>
+                            {m ? <ModIcon mod={m} /> : <Skeleton height={30} width={30} />}
+                            <Box style={{ flex: 1, minWidth: 0 }} className="clickable" onClick={() => setEditing(id)}>
+                              <Group gap={6} wrap="nowrap">
+                                <Text fw={600} size="sm" truncate className="mod-name">
+                                  {m?.name ?? id}
+                                </Text>
+                                {m && <EnvBadge mod={m} size="xs" />}
+                                {m?.source === 'curseforge' && <SourceBadge mod={m} />}
+                                {v && (how?.kind === 'exact' || how?.kind === 'bridge') && (
+                                  <Tooltip
+                                    multiline
+                                    w={280}
+                                    label={`Versão ${v.versionNumber} para ${versionTarget(v)}. ${how.kind === 'exact' ? `É a versão que o ${viaName} exige: ele faz este mod rodar no ${loaderLabel(pack.loader)} ${pack.mcVersion}.` : `O ${viaName} carrega mods ${v.loaders.map(loaderLabel).join('/')} no ${loaderLabel(pack.loader)}.`}`}
+                                  >
+                                    <Badge size="xs" variant="light" color="violet" leftSection={<IconArrowsExchange size={11} />}>
+                                      via {viaName}
+                                    </Badge>
+                                  </Tooltip>
+                                )}
+                                {how?.kind === 'foreign' && (
+                                  <Badge size="xs" variant="light" color="yellow">
+                                    fora do pack
+                                  </Badge>
+                                )}
+                              </Group>
+                              <ModTagChips index={index} scores={modTags.get(id)} max={3} quiet />
+                            </Box>
+                            {options.length > 1 ? (
+                              <Select
+                                size="xs"
+                                w={170}
+                                allowDeselect={false}
+                                comboboxProps={{ width: 'max-content' }}
+                                value={pack.pinned[id] ?? ''}
+                                data={[
+                                  { value: '', label: `auto: ${autoV?.versionNumber ?? '?'}` },
+                                  ...(native.length
+                                    ? [{ group: `${loaderLabel(pack.loader)} ${pack.mcVersion}`, items: native.map((o) => ({ value: o.id, label: `${o.versionNumber} (${o.versionType})` })) }]
+                                    : []),
+                                  ...(extra.length ? [{ group: 'Outros loaders / MC', items: extra.map((o) => ({ value: o.id, label: `${o.versionNumber} · ${versionTarget(o)}` })) }] : []),
+                                ]}
+                                onChange={(val) => {
+                                  const pinned = { ...pack.pinned };
+                                  if (val) pinned[id] = val;
+                                  else delete pinned[id];
+                                  update({ pinned });
+                                }}
+                              />
+                            ) : (
+                              <Text size="xs" c="dimmed" w={170} truncate>
+                                {v?.versionNumber ?? (pending.has(id) ? '…' : 'sem versão')}
                               </Text>
-                              {m && <EnvBadge mod={m} size="xs" />}
-                            </Group>
-                            <ModTagChips index={index} scores={modTags.get(id)} max={3} quiet />
-                          </Box>
-                          {options.length > 1 ? (
-                            <Select
-                              size="xs"
-                              w={170}
-                              allowDeselect={false}
-                              comboboxProps={{ width: 'max-content' }}
-                              value={pack.pinned[id] ?? ''}
-                              data={[
-                                { value: '', label: `auto: ${pickVersion(vs, pack.mcVersion, pack.loader)?.versionNumber ?? '?'}` },
-                                ...options.map((o) => ({ value: o.id, label: `${o.versionNumber} (${o.versionType})` })),
-                              ]}
-                              onChange={(val) => {
-                                const pinned = { ...pack.pinned };
-                                if (val) pinned[id] = val;
-                                else delete pinned[id];
-                                update({ pinned });
-                              }}
-                            />
-                          ) : (
-                            <Text size="xs" c="dimmed" w={170} truncate>
-                              {v?.versionNumber ?? (pending.has(id) ? '…' : 'sem versão')}
-                            </Text>
-                          )}
-                          <Tooltip label="Remover do pack">
-                            <ActionIcon className="row-actions" variant="subtle" color="red" onClick={() => removeMod(id)} aria-label="Remover do pack">
-                              <IconTrash size={16} />
-                            </ActionIcon>
-                          </Tooltip>
-                        </Group>
-                      </Paper>
-                    );
-                  })}
-                  {!sortedIds.length && (
-                    <Text size="sm" c="dimmed" ta="center" py="md">
-                      Nenhum mod do pack com esse filtro.
-                    </Text>
-                  )}
-                </Stack>
-              )}
-            </Card>
+                            )}
+                            <Tooltip label="Remover do pack">
+                              <ActionIcon className="row-actions" variant="subtle" color="red" onClick={() => removeMod(id)} aria-label="Remover do pack">
+                                <IconTrash size={16} />
+                              </ActionIcon>
+                            </Tooltip>
+                          </Group>
+                        </Paper>
+                      );
+                    })}
+                    {!sortedIds.length && (
+                      <Text size="sm" c="dimmed" ta="center" py="md">
+                        Nenhum mod do pack com esse filtro.
+                      </Text>
+                    )}
+                  </Stack>
+                )}
+              </Card>
+              <OwnModsCard pack={pack} />
+            </Stack>
           </Grid.Col>
 
           <Grid.Col span={{ base: 12, lg: 5 }}>
@@ -714,7 +793,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                             </Button>
                           )}
                           {w.kind === 'unsynced' && (
-                            <Button size="compact-sm" variant="default" onClick={() => reloadVersions(w.modIds, pack.loader)}>
+                            <Button size="compact-sm" variant="default" onClick={() => reloadVersions(w.modIds, versionLoaders)}>
                               Tentar de novo
                             </Button>
                           )}

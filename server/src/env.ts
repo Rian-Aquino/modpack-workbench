@@ -23,5 +23,13 @@ export const env = {
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
+  /** Chave da API do CurseForge (https://console.curseforge.com). Sem ela, só Modrinth. */
+  curseforgeKey: process.env.CURSEFORGE_API_KEY?.trim() || undefined,
+  /** Busca por texto no CurseForge (desligada por padrão: sem ela, os mods entram pelo ID do projeto) */
+  curseforgeSearch: process.env.CURSEFORGE_SEARCH === '1',
+  /** .jar do mod Workbench Sync, distribuído no kit (compilado no projeto do mod) */
+  syncJarPath: resolve(import.meta.dirname, '..', process.env.SYNC_JAR ?? 'data/workbench-sync.jar'),
+  /** Configs e arquivos extras dos packs, guardados pelo conteúdo */
+  blobDir: resolve(import.meta.dirname, '..', process.env.BLOB_DIR ?? 'data/blobs'),
   production: process.env.NODE_ENV === 'production' || process.argv.includes('--prod'),
 };

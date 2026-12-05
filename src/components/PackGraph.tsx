@@ -3,10 +3,11 @@ import cytoscape, { type ElementDefinition } from 'cytoscape';
 import dagre from 'cytoscape-dagre';
 import { Center, Checkbox, Group, SegmentedControl, Stack, Text, ThemeIcon } from '@mantine/core';
 import { IconHierarchy3 } from '@tabler/icons-react';
-import { ENV_LABEL, loaderMatches, modEnv, mrModId, type DepType, type ModEnv, type ModInfo, type ModVersion, type Pack } from '../lib/types';
+import { depModId, ENV_LABEL, loaderMatches, modEnv, type DepType, type ModEnv, type ModInfo, type ModVersion, type Pack } from '../lib/types';
 import { acceptedTags, tagColor, useModTags, usePairs, useTagIndex } from '../lib/community';
 import { isAccepted } from '../../shared/community';
 import { useMods } from '../lib/mods';
+import { GUEST_SUBSTITUTES } from '../../shared/bridges';
 
 cytoscape.use(dagre);
 
@@ -50,9 +51,12 @@ export function PackGraph({
     const out = new Map<string, { to: string; type: DepType }[]>();
     for (const id of ids) {
       const v = resolved.get(id);
+      const guest = v && !loaderMatches(v.loaders, pack.loader);
+      // dependência de mod traduzido atendida por outro mod no loader do pack (ex.: Fabric API → Forgified Fabric API)
+      const sub = (to: string) => (guest ? (GUEST_SUBSTITUTES.find((s) => s.dep === to && s.hosts.includes(pack.loader) && v.loaders.includes(s.guest) && !ids.includes(to))?.by ?? to) : to);
       const list = v
-        ? v.deps.filter((d) => d.projectId).map((d) => ({ to: mrModId(d.projectId!), type: d.type }))
-        : (mods.get(id)?.depSummary ?? []).filter((d) => d.loaders.some((l) => loaderMatches([l], pack.loader))).map((d) => ({ to: mrModId(d.projectId), type: d.type }));
+        ? v.deps.filter((d) => depModId(d)).map((d) => ({ to: sub(depModId(d)!), type: d.type }))
+        : (mods.get(id)?.depSummary ?? []).filter((d) => d.loaders.some((l) => loaderMatches([l], pack.loader))).map((d) => ({ to: depModId(d)!, type: d.type }));
       out.set(id, list);
     }
     return out;
@@ -81,9 +85,7 @@ export function PackGraph({
     // mesma capacidade, sem relação votada: possível sobreposição
     if (showOverlap) {
       const byCap = new Map<string, string[]>();
-      for (const id of ids)
-        for (const sc of acceptedTags(modTags.get(id)))
-          if (index.byId.get(sc.tagId)?.kind === 'capability') byCap.set(sc.tagId, [...(byCap.get(sc.tagId) ?? []), id]);
+      for (const id of ids) for (const sc of acceptedTags(modTags.get(id))) if (index.byId.get(sc.tagId)?.kind === 'capability') byCap.set(sc.tagId, [...(byCap.get(sc.tagId) ?? []), id]);
       for (const group of byCap.values())
         for (let i = 0; i < group.length; i++)
           for (let j = i + 1; j < group.length; j++) {

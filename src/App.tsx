@@ -11,13 +11,17 @@ import { resetCommunity } from './lib/community';
 import { resetPacks, usePacks } from './lib/packs';
 import { PackBuilderPage, PacksPage } from './pages/Packs';
 import { RoadmapPage } from './pages/Roadmap';
+import { JoinPage } from './pages/Join';
 import { BrandMark } from './components/ui';
 
 const NAV = [
-  { group: 'Explorar', items: [
-    { path: 'catalog', label: 'Catálogo', hint: 'Buscar mods', icon: IconSearch },
-    { path: 'tags', label: 'Tags', hint: 'Taxonomia da comunidade', icon: IconTags },
-  ] },
+  {
+    group: 'Explorar',
+    items: [
+      { path: 'catalog', label: 'Catálogo', hint: 'Buscar mods', icon: IconSearch },
+      { path: 'tags', label: 'Tags', hint: 'Taxonomia da comunidade', icon: IconTags },
+    ],
+  },
   { group: 'Meu espaço', items: [{ path: 'packs', label: 'Modpacks', hint: 'Montar e exportar', icon: IconPackages }] },
   { group: 'Projeto', items: [{ path: 'roadmap', label: 'Roadmap', hint: 'O que vem por aí', icon: IconMap2 }] },
 ];
@@ -152,8 +156,9 @@ export default function App() {
         {(page === 'tags' || page === 'features') && <TagsPage arg={page === 'tags' ? arg : undefined} />}
         {page === 'login' && <LoginPage />}
         {page === 'reset-password' && <ResetPasswordPage />}
-        {page === 'packs' && (arg ? <PackBuilderPage packId={arg} view={sub === 'graph' ? 'graph' : 'list'} /> : <PacksPage />)}
+        {page === 'packs' && (arg ? <PackBuilderPage packId={arg} view={sub === 'graph' || sub === 'versions' ? sub : 'list'} /> : <PacksPage />)}
         {page === 'roadmap' && <RoadmapPage />}
+        {page === 'join' && arg && <JoinPage token={arg} />}
       </AppShell.Main>
     </AppShell>
   );

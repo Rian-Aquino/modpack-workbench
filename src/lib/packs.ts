@@ -3,6 +3,7 @@ import { notifyError } from './notify';
 import { api, ApiError } from './api';
 import { createStore } from './store';
 import type { Pack, PackPatch } from './types';
+import type { OwnMod } from '../../shared/ownMods';
 
 /** Packs da conta, guardados no servidor. Mudanças aparecem na hora e são salvas logo em seguida. */
 
@@ -81,12 +82,69 @@ export function addToPack(pack: Pack, ids: string[]) {
   if (toAdd.length) updatePack(pack.id, { modIds: [...pack.modIds, ...toAdd] });
 }
 
+/** Troca o pack pela versão que veio do servidor (descarta uma gravação pendente dele). */
+export function replacePack(p: Pack) {
+  const cur = pending.get(p.id);
+  if (cur) clearTimeout(cur.timer);
+  pending.delete(p.id);
+  packs = (packs ?? []).map((x) => (x.id === p.id ? p : x));
+  store.bump();
+}
+
+/** Busca o pack de novo no servidor (ex.: o Workbench Sync mudou o rascunho). Não mexe se houver gravação pendente. */
+export async function refreshPack(id: string) {
+  if (pending.has(id)) return;
+  try {
+    const p = await api<Pack>(`/packs/${id}`);
+    if (!pending.has(id)) replacePack(p);
+  } catch {
+    // tenta de novo na próxima vez
+  }
+}
+
 export async function deletePack(id: string) {
   await api(`/packs/${id}`, { method: 'DELETE' });
+  forgetPack(id);
+}
+
+/** Tira o pack da lista local (ex.: o editor saiu do pack). */
+export function forgetPack(id: string) {
   packs = (packs ?? []).filter((p) => p.id !== id);
   store.bump();
 }
 
+/** Volta a carregar a lista (ex.: entrou num pack por convite). */
+export function reloadPacks() {
+  state = 'idle';
+  store.bump();
+}
+
+/** Manda um .jar como mod próprio do pack (ou como versão nova de um que já está nele). */
+export async function uploadOwnMod(packId: string, file: File) {
+  const res = await fetch(`/api/packs/${packId}/own-mods`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/java-archive', 'x-file-name': encodeURIComponent(file.name) },
+    body: file,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? `Erro ${res.status}`);
+  replacePack(data.pack as Pack);
+  return data as { pack: Pack; mod: OwnMod; warning?: string };
+}
+
 export function duplicatePack(p: Pack) {
-  return createPack({ name: `${p.name} (cópia)`, mcVersion: p.mcVersion, loader: p.loader, loaderVersion: p.loaderVersion, modIds: p.modIds, pinned: p.pinned, ignoredWarnings: p.ignoredWarnings });
+  return createPack({
+    name: `${p.name} (cópia)`,
+    mcVersion: p.mcVersion,
+    loader: p.loader,
+    loaderVersion: p.loaderVersion,
+    modIds: p.modIds,
+    pinned: p.pinned,
+    ignoredWarnings: p.ignoredWarnings,
+    files: p.files,
+    ignoredFiles: p.ignoredFiles,
+    instanceSettings: p.instanceSettings,
+    ownMods: p.ownMods,
+  });
 }

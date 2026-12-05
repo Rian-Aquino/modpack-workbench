@@ -1,13 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Box, Button, CloseButton, Group, Loader, Paper, Select, Stack, Text, TextInput } from '@mantine/core';
-import { IconAlertTriangle, IconBox, IconCheck, IconConfetti, IconDevicesPc, IconDownload, IconFilterOff, IconPlus, IconPuzzle, IconRefresh, IconSearch, IconSearchOff, IconTag } from '@tabler/icons-react';
-import type { ModInfo, Pack } from '../lib/types';
+import { Alert, Badge, Box, Button, CloseButton, Group, Loader, Paper, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
+import {
+  IconAlertTriangle,
+  IconBox,
+  IconCheck,
+  IconConfetti,
+  IconDevicesPc,
+  IconDownload,
+  IconFilterOff,
+  IconHash,
+  IconPlus,
+  IconPuzzle,
+  IconRefresh,
+  IconSearch,
+  IconSearchOff,
+  IconTag,
+} from '@tabler/icons-react';
+import type { ModInfo, ModSource, Pack } from '../lib/types';
 import { ENV_LABEL, ENVS, LOADERS, type KnownEnv } from '../lib/types';
-import { searchMods, useGameVersions } from '../lib/mods';
+import { lookupCurseforgeMod, parseCurseforgeId, searchMods, useCurseforgeConfig, useGameVersions } from '../lib/mods';
 import { acceptedTags, useModTags, usePairs, useTagIndex } from '../lib/community';
 import { loaderLabel } from '../lib/packCheck';
 import { isAccepted, PAIR_SHORT } from '../../shared/community';
-import { ENV_ICON, EnvBadge, fmtDownloads, ModIcon } from './common';
+import { activeBridges } from '../../shared/bridges';
+import { ENV_ICON, EnvBadge, fmtDownloads, ModIcon, SourceBadge } from './common';
 import { AddToPackMenu } from './AddToPack';
 import { ModTagChips } from './community';
 import { Empty, LoadingRows } from './ui';
@@ -21,21 +37,29 @@ interface Hint {
 const HINT_COLOR = { error: 'red', warn: 'yellow', ok: 'grass' };
 
 /**
- * Busca de mods: texto e filtros vão para o Modrinth; filtro por tag (ou "sem tag") usa o
- * catálogo do servidor. As tags da comunidade aparecem por cima de cada resultado.
+ * Busca de mods: texto e filtros vão para o Modrinth ou o CurseForge (seletor de fonte); filtro por
+ * tag (ou "sem tag") usa o catálogo do servidor, com as duas fontes. As tags da comunidade aparecem por cima de cada resultado.
  * Com `pack`, vira o seletor do montador: filtra pela versão/loader do pack e mostra avisos.
  */
 export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; onOpen: (id: string) => void; onAdd?: (id: string) => void; initialTag?: string }) {
   const index = useTagIndex();
   const gameVersions = useGameVersions();
   const [q, setQ] = useState('');
+  const cfConfig = useCurseforgeConfig();
+  const curseforge = cfConfig && cfConfig.enabled;
+  const [source, setSource] = useState<ModSource>('modrinth');
   const [tag, setTag] = useState(initialTag ?? '');
-  const [loader, setLoader] = useState<string>(pack?.loader ?? '');
+  // sem a busca do CurseForge, o campo de texto recebe o ID do projeto (o filtro por tag continua usando o catálogo do servidor)
+  const idMode = source === 'curseforge' && cfConfig?.search === false && !tag;
+  // no pack, o filtro de loader inclui os loaders que uma ponte do pack carrega (ex.: NeoForge + Fabric com o Sinytra Connector)
+  const bridges = pack ? activeBridges(pack.loader, pack.modIds) : [];
+  const packLoader = pack ? [...new Set([pack.loader, ...bridges.flatMap((b) => b.guests)])].join(',') : '';
+  const [loader, setLoader] = useState<string>(packLoader);
   const [mc, setMc] = useState(pack?.mcVersion ?? '');
   const [env, setEnv] = useState<KnownEnv | ''>('');
   const [hits, setHits] = useState<ModInfo[]>([]);
   const [total, setTotal] = useState(0);
-  const [from, setFrom] = useState<'modrinth' | 'server'>('modrinth');
+  const [from, setFrom] = useState<'modrinth' | 'curseforge' | 'server'>('modrinth');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -43,12 +67,15 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
   // no pack, acompanha a versão/loader se o pack mudar
   useEffect(() => {
     if (pack) {
-      setLoader(pack.loader);
+      setLoader(packLoader);
       setMc(pack.mcVersion);
     }
-  }, [pack?.loader, pack?.mcVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [packLoader, pack?.mcVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const params = useMemo(() => ({ q: q.trim(), loader, mc, env: env || undefined, tag: tag && tag !== '__none' ? tag : undefined, untagged: tag === '__none' }), [q, loader, mc, env, tag]);
+  const params = useMemo(
+    () => ({ q: q.trim(), source, loader, mc, env: env || undefined, tag: tag && tag !== '__none' ? tag : undefined, untagged: tag === '__none' }),
+    [q, source, loader, mc, env, tag],
+  );
 
   useEffect(() => {
     let stale = false;
@@ -56,13 +83,32 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
       setLoading(true);
       setError('');
       try {
+        if (idMode) {
+          const id = parseCurseforgeId(params.q);
+          if (id === 'slug-link') throw new Error('Esse link tem o nome do mod, não o ID. Na página do mod no CurseForge, copie o "Project ID" (fica na lateral, em "About Project").');
+          if (params.q && id === null) throw new Error('Cole o número do Project ID (ex.: 245755) ou um link com ele.');
+          const mod = id === null ? undefined : await lookupCurseforgeMod(id);
+          if (stale) return;
+          if (id !== null && !mod) throw new Error(`Nenhum mod de Minecraft no CurseForge com o ID ${id}.`);
+          setHits(mod ? [mod] : []);
+          setTotal(mod ? 1 : 0);
+          setFrom('curseforge');
+          setLoading(false);
+          return;
+        }
         const r = await searchMods({ ...params, limit: PAGE });
         if (stale) return;
         setHits(r.hits);
         setTotal(r.total);
         setFrom(r.from);
       } catch (e) {
-        if (!stale) setError((e as Error).message);
+        if (!stale) {
+          setError((e as Error).message);
+          if (idMode) {
+            setHits([]);
+            setTotal(0);
+          }
+        }
       }
       if (!stale) setLoading(false);
     }, 300);
@@ -70,7 +116,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
       stale = true;
       clearTimeout(t);
     };
-  }, [params, retry]);
+  }, [params, retry, idMode]);
 
   const loadMore = async () => {
     setLoading(true);
@@ -93,8 +139,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
   // capacidade aceita -> nomes dos mods do pack que já a têm
   const covered = useMemo(() => {
     const map = new Map<string, number>();
-    for (const id of pack?.modIds ?? [])
-      for (const s of acceptedTags(modTags.get(id))) if (index.byId.get(s.tagId)?.kind === 'capability') map.set(s.tagId, (map.get(s.tagId) ?? 0) + 1);
+    for (const id of pack?.modIds ?? []) for (const s of acceptedTags(modTags.get(id))) if (index.byId.get(s.tagId)?.kind === 'capability') map.set(s.tagId, (map.get(s.tagId) ?? 0) + 1);
     return map;
   }, [pack?.modIds, modTags, index]);
 
@@ -121,10 +166,10 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
   );
 
   const sel = { comboboxProps: { width: 'max-content' as const } };
-  const filtered = !!tag || !!env || (pack ? loader !== pack.loader || mc !== pack.mcVersion : !!loader || !!mc);
+  const filtered = !!tag || !!env || (pack ? loader !== packLoader || mc !== pack.mcVersion : !!loader || !!mc);
   const clear = () => {
     setTag('');
-    setLoader(pack?.loader ?? '');
+    setLoader(packLoader);
     setMc(pack?.mcVersion ?? '');
     setEnv('');
   };
@@ -135,14 +180,25 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
       <Stack gap="xs">
         <TextInput
           size={pack ? 'sm' : 'md'}
-          leftSection={<IconSearch size={18} />}
-          placeholder={pack ? 'Buscar mods para este pack…' : 'Buscar mods por nome — ex.: sodium, create, jei…'}
+          leftSection={idMode ? <IconHash size={18} /> : <IconSearch size={18} />}
+          placeholder={idMode ? 'ID do projeto no CurseForge — ex.: 245755 (ou um link …/projects/245755)' : pack ? 'Buscar mods para este pack…' : 'Buscar mods por nome — ex.: sodium, create, jei…'}
           value={q}
           onChange={(e) => setQ(e.currentTarget.value)}
           autoFocus={!pack}
           rightSection={loading ? <Loader size={16} /> : q ? <CloseButton size="sm" onClick={() => setQ('')} aria-label="Limpar busca" /> : null}
         />
         <Group gap="xs" wrap="wrap">
+          <Tooltip label="O servidor ainda não tem a chave da API do CurseForge (CURSEFORGE_API_KEY)." disabled={curseforge !== false}>
+            <SegmentedControl
+              size="xs"
+              value={source}
+              onChange={(v) => setSource(v as ModSource)}
+              data={[
+                { value: 'modrinth', label: 'Modrinth' },
+                { value: 'curseforge', label: 'CurseForge', disabled: !curseforge },
+              ]}
+            />
+          </Tooltip>
           <Select
             {...sel}
             w={250}
@@ -153,9 +209,26 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
             value={tag}
             onChange={(v) => setTag(v ?? '')}
             nothingFoundMessage="Nenhuma tag"
-            data={[{ value: '', label: 'Todas as tags' }, { value: '__none', label: 'Sem tag ainda' }, ...tagOptions.map((t) => ({ value: t.id, label: t.category ? t.label : `${t.label} (${t.count})` }))]}
+            data={[
+              { value: '', label: 'Todas as tags' },
+              { value: '__none', label: 'Sem tag ainda' },
+              ...tagOptions.map((t) => ({ value: t.id, label: t.category ? t.label : `${t.label} (${t.count})` })),
+            ]}
           />
-          <Select {...sel} w={160} size="xs" leftSection={<IconPuzzle size={14} />} allowDeselect={false} value={loader} onChange={(v) => setLoader(v ?? '')} data={[{ value: '', label: 'Qualquer loader' }, ...LOADERS.map((l) => ({ value: l, label: loaderLabel(l) }))]} />
+          <Select
+            {...sel}
+            w={160}
+            size="xs"
+            leftSection={<IconPuzzle size={14} />}
+            allowDeselect={false}
+            value={loader}
+            onChange={(v) => setLoader(v ?? '')}
+            data={[
+              { value: '', label: 'Qualquer loader' },
+              ...(packLoader.includes(',') ? [{ value: packLoader, label: `${packLoader.split(',').map(loaderLabel).join(' + ')} (via ${bridges.map((b) => b.name).join(', ')})` }] : []),
+              ...LOADERS.map((l) => ({ value: l, label: loaderLabel(l) })),
+            ]}
+          />
           <Select
             {...sel}
             w={150}
@@ -182,13 +255,18 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
           />
           {filtered && (
             <Button size="xs" variant="subtle" color="gray" leftSection={<IconFilterOff size={14} />} onClick={clear}>
-              {pack ? `Voltar para ${pack.mcVersion} / ${loaderLabel(pack.loader)}` : 'Limpar filtros'}
+              {pack ? `Voltar para ${pack.mcVersion} / ${packLoader.split(',').map(loaderLabel).join(' + ')}` : 'Limpar filtros'}
             </Button>
           )}
           <Text size="xs" c="dimmed" ml="auto">
             {firstLoad ? 'Buscando…' : `${total.toLocaleString('pt-BR')} mod(s)`}
           </Text>
         </Group>
+        {idMode && (
+          <Text size="xs" c="dimmed">
+            A busca do CurseForge está desligada por enquanto: cole o <b>Project ID</b> do mod, que aparece na página dele no curseforge.com (na lateral, em “About Project”).
+          </Text>
+        )}
         {from === 'server' && (
           <Text size="xs" c="dimmed">
             Filtrando por tag: aparecem só os mods que já passaram pelo site e foram marcados pela comunidade.
@@ -196,19 +274,29 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
         )}
       </Stack>
 
-      {error && (
-        <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title="A busca falhou">
-          <Group justify="space-between">
-            <Text size="sm">{error}</Text>
-            <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} onClick={() => setRetry((n) => n + 1)}>
-              Tentar de novo
-            </Button>
-          </Group>
+      {error && idMode ? (
+        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />}>
+          <Text size="sm">{error}</Text>
         </Alert>
+      ) : (
+        error && (
+          <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title="A busca falhou">
+            <Group justify="space-between">
+              <Text size="sm">{error}</Text>
+              <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} onClick={() => setRetry((n) => n + 1)}>
+                Tentar de novo
+              </Button>
+            </Group>
+          </Alert>
+        )
       )}
 
       {firstLoad ? (
         <LoadingRows count={pack ? 5 : 8} height={pack ? 72 : 96} />
+      ) : idMode && !error && hits.length === 0 ? (
+        <Empty icon={<IconHash size={26} />} title="Adicione pelo ID do projeto">
+          Abra o mod no curseforge.com, copie o Project ID (na lateral, em “About Project”) e cole no campo acima.
+        </Empty>
       ) : !loading && !error && hits.length === 0 ? (
         <Empty
           icon={tag === '__none' ? <IconConfetti size={26} /> : <IconSearchOff size={26} />}
@@ -244,6 +332,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
                         {m.name}
                       </Text>
                       <EnvBadge mod={m} size="xs" />
+                      {m.source === 'curseforge' && <SourceBadge mod={m} />}
                       {added && (
                         <Badge size="sm" color="grass" leftSection={<IconCheck size={12} />}>
                           no pack

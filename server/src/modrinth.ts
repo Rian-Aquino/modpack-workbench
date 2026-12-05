@@ -20,14 +20,18 @@ function release() {
   queue.shift()?.();
 }
 
-async function get<T>(path: string): Promise<T> {
+async function get<T>(path: string, body?: unknown): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     await acquire();
     let res: Response;
     try {
       const wait = pausedUntil - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      res = await fetch(API + path, { headers: { 'User-Agent': USER_AGENT } });
+      res = await fetch(API + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { 'User-Agent': USER_AGENT, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
     } finally {
       release();
     }
@@ -101,28 +105,68 @@ export const modrinth = {
 
   versionsByIds: (ids: string[]) => get<MrVersion[]>(`/versions?ids=${enc(ids)}`),
 
+  /** Versões pelo hash de um arquivo (identifica um .jar). Devolve hash -> versão; os desconhecidos ficam de fora. */
+  async versionFiles(hashes: string[], algorithm: 'sha1' | 'sha512'): Promise<Record<string, MrVersion>> {
+    const out: Record<string, MrVersion> = {};
+    for (let i = 0; i < hashes.length; i += 500) Object.assign(out, await get<Record<string, MrVersion>>('/version_files', { hashes: hashes.slice(i, i + 500), algorithm }));
+    return out;
+  },
+
   search(query: string, opts: { loader?: string; mc?: string; env?: KnownEnv; offset?: number; limit?: number }) {
     const facets: string[][] = [['project_type:mod']];
     if (opts.env) {
       facets.push(ENV_SIDES[opts.env].client.map((v) => `client_side:${v}`));
       facets.push(ENV_SIDES[opts.env].server.map((v) => `server_side:${v}`));
     }
-    if (opts.loader) facets.push(opts.loader === 'quilt' ? ['categories:quilt', 'categories:fabric'] : [`categories:${opts.loader}`]);
+    // um ou vários loaders ("neoforge,fabric" quando o pack tem o Sinytra Connector); Quilt também roda mods de Fabric
+    if (opts.loader) facets.push([...new Set(opts.loader.split(',').flatMap((l) => (l === 'quilt' ? ['quilt', 'fabric'] : [l])))].map((l) => `categories:${l}`));
     if (opts.mc) facets.push([`versions:${opts.mc}`]);
     const index = query.trim() ? 'relevance' : 'downloads';
-    return get<{ hits: MrSearchHit[]; total_hits: number }>(
-      `/search?query=${encodeURIComponent(query)}&index=${index}&limit=${opts.limit ?? 20}&offset=${opts.offset ?? 0}&facets=${enc(facets)}`,
-    );
+    return get<{ hits: MrSearchHit[]; total_hits: number }>(`/search?query=${encodeURIComponent(query)}&index=${index}&limit=${opts.limit ?? 20}&offset=${opts.offset ?? 0}&facets=${enc(facets)}`);
   },
 
   /** Versões do Minecraft (releases), da mais nova para a mais velha. Cache de 6 h. */
   async gameVersions(): Promise<string[]> {
     if (gameVersionCache && Date.now() - gameVersionCache.at < 6 * 3600_000) return gameVersionCache.list;
     const list = await get<{ version: string; version_type: string; date: string }[]>('/tag/game_version');
-    gameVersionCache = { at: Date.now(), list: list.filter((v) => v.version_type === 'release').sort((a, b) => b.date.localeCompare(a.date)).map((v) => v.version) };
+    gameVersionCache = {
+      at: Date.now(),
+      list: list
+        .filter((v) => v.version_type === 'release')
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map((v) => v.version),
+    };
     return gameVersionCache.list;
   },
 };
 
 /** Categorias do Modrinth que na verdade são loaders/plataformas. */
-export const LOADER_CATS = new Set(['fabric', 'forge', 'neoforge', 'quilt', 'liteloader', 'modloader', 'rift', 'babric', 'bukkit', 'paper', 'spigot', 'velocity', 'datapack', 'iris', 'optifine', 'minecraft', 'vanilla', 'canvas', 'folia', 'purpur', 'sponge', 'bungeecord', 'waterfall', 'legacy-fabric', 'nilloader', 'ornithe', 'java-agent']);
+export const LOADER_CATS = new Set([
+  'fabric',
+  'forge',
+  'neoforge',
+  'quilt',
+  'liteloader',
+  'modloader',
+  'rift',
+  'babric',
+  'bukkit',
+  'paper',
+  'spigot',
+  'velocity',
+  'datapack',
+  'iris',
+  'optifine',
+  'minecraft',
+  'vanilla',
+  'canvas',
+  'folia',
+  'purpur',
+  'sponge',
+  'bungeecord',
+  'waterfall',
+  'legacy-fabric',
+  'nilloader',
+  'ornithe',
+  'java-agent',
+]);

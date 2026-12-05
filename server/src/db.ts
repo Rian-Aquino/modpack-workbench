@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import SQLite from 'better-sqlite3';
@@ -76,7 +77,70 @@ export interface PackTable {
   pinned: string;
   /** JSON string[] */
   ignored_warnings: string;
+  /** JSON PackFile[]: configs e arquivos extras do rascunho */
+  files: string;
+  /** JSON string[]: caminhos (ou pastas, terminadas em "/") que a instância não manda para o rascunho */
+  ignored_files: string;
+  /** JSON InstanceSettings: memória e argumentos Java recomendados */
+  instance_settings: string;
+  /** JSON OwnMod[]: .jar fora do Modrinth e do CurseForge */
+  own_mods: string;
+  /** código do convite para editores (null = convites desligados) */
+  invite_token: string | null;
+  /** código do link secreto do manifesto (para o launcher baixar sem login) */
+  share_token: string;
   created_at: number;
+  updated_at: number;
+}
+
+export interface PackVersionTable {
+  id: string;
+  pack_id: string;
+  number: string;
+  channel: string;
+  notes: string;
+  name: string;
+  mc_version: string;
+  loader: string;
+  loader_version: string;
+  /** JSON PackVersionMod[] */
+  mods: string;
+  /** JSON PackFile[] */
+  files: string;
+  /** JSON InstanceSettings */
+  instance_settings: string;
+  created_by: string;
+  created_at: number;
+}
+
+/** Chave de desenvolvedor: deixa o Workbench Sync de uma instância mandar a lista de mods para o rascunho do pack. */
+export interface PackDevKeyTable {
+  pack_id: string;
+  user_id: string;
+  /** sha256 da chave (a chave em si só vai no kit) */
+  key_hash: string;
+  created_at: number;
+  last_used_at: number | null;
+}
+
+/** Editores de um pack (o dono fica em pack.user_id). */
+export interface PackMemberTable {
+  pack_id: string;
+  user_id: string;
+  created_at: number;
+}
+
+/**
+ * O que a instância de um editor mandou por último para o rascunho (veja shared/devPush.ts): serve de base para
+ * juntar as mudanças dele com as dos outros editores.
+ */
+export interface PackDevBaseTable {
+  pack_id: string;
+  user_id: string;
+  /** versão publicada que a instância tinha instalada quando mandou */
+  version_id: string;
+  /** JSON DevSnapshot */
+  snapshot: string;
   updated_at: number;
 }
 
@@ -127,6 +191,10 @@ export interface DB {
   mod: ModTable;
   mod_version: ModVersionTable;
   pack: PackTable;
+  pack_version: PackVersionTable;
+  pack_dev_key: PackDevKeyTable;
+  pack_member: PackMemberTable;
+  pack_dev_base: PackDevBaseTable;
   mod_tag_vote: ModTagVoteTable;
   pair_claim: PairClaimTable;
   pair_vote: PairVoteTable;
@@ -235,7 +303,10 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
           .alterTable('mod')
           .addColumn(name, type, (c) => (def === null ? c : c.notNull().defaultTo(def)))
           .execute();
-      await db.updateTable('mod').set({ project_id: sql`substr(id, 4)` }).execute();
+      await db
+        .updateTable('mod')
+        .set({ project_id: sql`substr(id, 4)` })
+        .execute();
       await db.schema.createIndex('mod_downloads').on('mod').column('downloads').execute();
 
       await db.schema
@@ -272,7 +343,165 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
       await db.updateTable('tag').set({ status: 'deprecated', updated_at: Date.now() }).where('id', 'in', ['client-only', 'server-only']).execute();
     },
   },
+  {
+    // versões publicadas dos packs (imutáveis) e o link secreto que os launchers usam para baixá-las
+    name: '004_pack_versions',
+    up: async (db) => {
+      await db.schema.alterTable('pack').addColumn('share_token', 'text').execute();
+      for (const { id } of await db.selectFrom('pack').select('id').execute()) await db.updateTable('pack').set({ share_token: newShareToken() }).where('id', '=', id).execute();
+      await db.schema.createIndex('pack_share_token').on('pack').column('share_token').unique().execute();
+
+      await db.schema
+        .createTable('pack_version')
+        .addColumn('id', 'text', (c) => c.primaryKey())
+        .addColumn('pack_id', 'text', (c) => c.notNull().references('pack.id').onDelete('cascade'))
+        .addColumn('number', 'text', (c) => c.notNull())
+        .addColumn('channel', 'text', (c) => c.notNull())
+        .addColumn('notes', 'text', (c) => c.notNull().defaultTo(''))
+        .addColumn('name', 'text', (c) => c.notNull())
+        .addColumn('mc_version', 'text', (c) => c.notNull())
+        .addColumn('loader', 'text', (c) => c.notNull())
+        .addColumn('loader_version', 'text', (c) => c.notNull())
+        .addColumn('mods', 'text', (c) => c.notNull())
+        .addColumn('created_by', 'text', (c) => c.notNull())
+        .addColumn('created_at', 'integer', (c) => c.notNull())
+        .addUniqueConstraint('pack_version_number', ['pack_id', 'number'])
+        .execute();
+      await db.schema.createIndex('pack_version_pack').on('pack_version').columns(['pack_id', 'created_at']).execute();
+    },
+  },
+  {
+    // Termos da API do CurseForge: nada que vem dela pode ficar salvo. Do CurseForge o banco passa a guardar só
+    // IDs (a linha do mod, para votos e relações) e, nas versões publicadas, nome, arquivo e sha1 — como o
+    // packwiz. Links de download, tamanhos e versões são buscados na API quando precisa.
+    name: '005_curseforge_ids_only',
+    up: async (db) => {
+      await db.deleteFrom('mod_version').where('mod_id', 'like', 'cf-%').execute();
+      await db
+        .deleteFrom('mod')
+        .where('source', '=', 'curseforge')
+        .where('id', 'not in', db.selectFrom('mod_tag_vote').select('mod_id'))
+        .where('id', 'not in', db.selectFrom('pair_claim').select('mod_a'))
+        .where('id', 'not in', db.selectFrom('pair_claim').select('mod_b'))
+        .execute();
+      await db
+        .updateTable('mod')
+        .set({
+          name: '',
+          slug: null,
+          icon_url: null,
+          description: '',
+          url: '',
+          categories: '[]',
+          loaders: '[]',
+          game_versions: '[]',
+          client_side: 'unknown',
+          server_side: 'unknown',
+          downloads: 0,
+          project_synced_at: null,
+          versions_synced_at: null,
+          dep_summary: '[]',
+        })
+        .where('source', '=', 'curseforge')
+        .execute();
+      for (const v of await db.selectFrom('pack_version').select(['id', 'mods']).execute()) {
+        const mods = JSON.parse(v.mods) as { modId: string; slug: string; file: Record<string, unknown> }[];
+        if (!mods.some((m) => m.modId.startsWith('cf-'))) continue;
+        for (const m of mods)
+          if (m.modId.startsWith('cf-')) {
+            m.slug = '';
+            m.file = { url: '', filename: m.file.filename, size: 0, sha1: m.file.sha1 };
+          }
+        await db
+          .updateTable('pack_version')
+          .set({ mods: JSON.stringify(mods) })
+          .where('id', '=', v.id)
+          .execute();
+      }
+    },
+  },
+  {
+    // modo desenvolvedor do Workbench Sync: a instância manda os mods dela para o rascunho do pack
+    name: '006_pack_dev_keys',
+    up: async (db) => {
+      await db.schema
+        .createTable('pack_dev_key')
+        .addColumn('pack_id', 'text', (c) => c.notNull().references('pack.id').onDelete('cascade'))
+        .addColumn('user_id', 'text', (c) => c.notNull().references('user.id').onDelete('cascade'))
+        .addColumn('key_hash', 'text', (c) => c.notNull().unique())
+        .addColumn('created_at', 'integer', (c) => c.notNull())
+        .addColumn('last_used_at', 'integer')
+        .addPrimaryKeyConstraint('pack_dev_key_pk', ['pack_id', 'user_id'])
+        .execute();
+    },
+  },
+  {
+    // modo desenvolvedor, fase 2: configs e arquivos extras no rascunho e nas versões
+    name: '007_pack_files',
+    up: async (db) => {
+      await db.schema
+        .alterTable('pack')
+        .addColumn('files', 'text', (c) => c.notNull().defaultTo('[]'))
+        .execute();
+      await db.schema
+        .alterTable('pack')
+        .addColumn('ignored_files', 'text', (c) => c.notNull().defaultTo('[]'))
+        .execute();
+      await db.schema
+        .alterTable('pack_version')
+        .addColumn('files', 'text', (c) => c.notNull().defaultTo('[]'))
+        .execute();
+    },
+  },
+  {
+    // recomendações para a instância do launcher (memória e argumentos Java), usadas no zip do Prism
+    name: '008_instance_settings',
+    up: async (db) => {
+      await db.schema
+        .alterTable('pack')
+        .addColumn('instance_settings', 'text', (c) => c.notNull().defaultTo('{}'))
+        .execute();
+      await db.schema
+        .alterTable('pack_version')
+        .addColumn('instance_settings', 'text', (c) => c.notNull().defaultTo('{}'))
+        .execute();
+    },
+  },
+  {
+    // mods próprios (.jar fora das plataformas) e vários editores por pack
+    name: '009_own_mods_and_editors',
+    up: async (db) => {
+      await db.schema
+        .alterTable('pack')
+        .addColumn('own_mods', 'text', (c) => c.notNull().defaultTo('[]'))
+        .execute();
+      await db.schema.alterTable('pack').addColumn('invite_token', 'text').execute();
+      await db.schema.createIndex('pack_invite').on('pack').column('invite_token').unique().execute();
+      await db.schema
+        .createTable('pack_member')
+        .addColumn('pack_id', 'text', (c) => c.notNull().references('pack.id').onDelete('cascade'))
+        .addColumn('user_id', 'text', (c) => c.notNull().references('user.id').onDelete('cascade'))
+        .addColumn('created_at', 'integer', (c) => c.notNull())
+        .addPrimaryKeyConstraint('pack_member_pk', ['pack_id', 'user_id'])
+        .execute();
+      await db.schema.createIndex('pack_member_user').on('pack_member').column('user_id').execute();
+      // registro de atividade de cada pack
+      await db.schema.createIndex('audit_entity').on('audit_log').columns(['entity', 'entity_id', 'id']).execute();
+      await db.schema
+        .createTable('pack_dev_base')
+        .addColumn('pack_id', 'text', (c) => c.notNull().references('pack.id').onDelete('cascade'))
+        .addColumn('user_id', 'text', (c) => c.notNull().references('user.id').onDelete('cascade'))
+        .addColumn('version_id', 'text', (c) => c.notNull())
+        .addColumn('snapshot', 'text', (c) => c.notNull())
+        .addColumn('updated_at', 'integer', (c) => c.notNull())
+        .addPrimaryKeyConstraint('pack_dev_base_pk', ['pack_id', 'user_id'])
+        .execute();
+    },
+  },
 ];
+
+/** Código aleatório do link secreto de um pack (24 caracteres, seguro para URL). */
+export const newShareToken = () => randomBytes(18).toString('base64url');
 
 export async function migrateApp() {
   await db.schema
@@ -293,7 +522,10 @@ export async function migrateApp() {
 }
 
 export async function audit(userId: string | null, action: string, entity: string, entityId: string, data: unknown = {}) {
-  await db.insertInto('audit_log').values({ user_id: userId, action, entity, entity_id: entityId, data: JSON.stringify(data), created_at: Date.now() }).execute();
+  await db
+    .insertInto('audit_log')
+    .values({ user_id: userId, action, entity, entity_id: entityId, data: JSON.stringify(data), created_at: Date.now() })
+    .execute();
 }
 
 export { sql };
