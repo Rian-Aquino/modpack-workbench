@@ -64,13 +64,14 @@ function validJars(body: DevPushRequest): DevJar[] {
 type PackRow = Awaited<ReturnType<typeof packForDevKey>>;
 
 /** The configs the instance sent, minus the ignored ones. undefined = the instance sent no configs (old mod). */
-function instanceFiles(body: DevPushRequest, ignored: string[]): { files: PackFile[]; skipped: number } | undefined {
+function instanceFiles(body: DevPushRequest, ignored: string[]): { files: PackFile[]; untouched: Set<string>; skipped: number } | undefined {
   if (body.files === undefined) return undefined;
   const problem = checkFileList(body.files);
   if (problem) throw new HTTPException(400, { message: problem });
   const files = body.files.map(({ path, sha512, size }) => ({ path, sha512, size }));
   const kept = files.filter((f) => !isIgnoredFile(f.path, ignored));
-  return { files: sortFiles(kept), skipped: files.length - kept.length };
+  const untouched = new Set(body.files.filter((f) => f.untouched === true).map((f) => f.path));
+  return { files: sortFiles(kept), untouched, skipped: files.length - kept.length };
 }
 
 /**
@@ -195,11 +196,26 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
       ...Object.fromEntries([...chosen].map(([id, { version }]) => [id, version.id])),
       ...Object.fromEntries([...instOwn].map(([id, { mod }]) => [id, mod.file.sha512])),
     },
-    files: sent ? Object.fromEntries(sent.files.map((f) => [f.path, f.sha512])) : draft.files,
+    files: {},
     mc: body.mc || pack.mc_version,
     loaderVersion: body.loaderVersion || pack.loader_version,
   };
   const b = base ?? draft;
+
+  // configs: an untouched file (as the mod generated it) says nothing; a new one only goes in if the developer chose it
+  const include = Array.isArray(body.include) ? new Set(body.include.filter((p) => typeof p === 'string')) : null;
+  const candidates: PackFile[] = [];
+  if (!sent) inst.files = draft.files;
+  else
+    for (const f of sent.files) {
+      const known = f.path in b.files || f.path in draft.files;
+      if (include && sent.untouched.has(f.path)) {
+        if (f.path in b.files) inst.files[f.path] = b.files[f.path];
+      } else if (include && !known) {
+        candidates.push(f);
+        if (include.has(f.path)) inst.files[f.path] = f.sha512;
+      } else inst.files[f.path] = f.sha512;
+    }
 
   // names and version numbers, for the list and the conflicts
   const latest = await db.selectFrom('pack_version').select(['id', 'number', 'mods']).where('pack_id', '=', pack.id).orderBy('created_at', 'desc').limit(1).executeTakeFirst();
@@ -293,8 +309,13 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
   const fromInstance = new Set([...(sent?.files ?? []).map((f) => f.sha512), ...[...instOwn.values()].map((x) => x.mod.file.sha512)]);
   const missing = await missingBlobs([
     ...nextFiles.map((f) => f.sha512).filter((h) => fromInstance.has(h)),
+    // so a ticked candidate is already on the server when the developer sends
+    ...candidates.map((f) => f.sha512),
     ...ownMods.filter((m) => m.delivery === 'upload' && fromInstance.has(m.file.sha512)).map((m) => m.file.sha512),
   ]);
+  // what the new draft really needs (a candidate left out doesn't block the push)
+  const needed = new Set([...nextFiles.map((f) => f.sha512), ...ownMods.map((m) => m.file.sha512)]);
+  const missingNeeded = missing.filter((h) => needed.has(h));
 
   // warnings
   if (body.loader && body.loader !== pack.loader) warnings.unshift(`This instance uses ${body.loader}, and the pack is for ${pack.loader}. The instance doesn't change the pack's loader.`);
@@ -329,7 +350,7 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
 
   let applied = false;
   if (body.apply && changed) {
-    if (missing.length) throw new HTTPException(409, { message: `${missing.length} file(s) missing on the server. Try sending again.` });
+    if (missingNeeded.length) throw new HTTPException(409, { message: `${missingNeeded.length} file(s) missing on the server. Try sending again.` });
     await db
       .updateTable('pack')
       .set({
@@ -382,5 +403,6 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
     files,
     missingBlobs: missing,
     ignoredFiles: sent?.skipped ?? 0,
+    candidates: candidates.filter((f) => !(f.path in res.files)),
   };
 }

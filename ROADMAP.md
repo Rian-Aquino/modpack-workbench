@@ -41,6 +41,7 @@
 - [ ] Apply the recommended memory automatically (only with Prism closed: it keeps `instance.cfg` in memory and rewrites it when the game opens)
 - [x] The dev's custom mods: .jar upload (up to 50 MB), external link checked by hash, or "players place it"; .jar files the platforms don't know come in this way from the instance
 - [x] Developer mode, phase 3: several editors per pack (invitation link), activity log and merging of each instance's changes, with a choice on conflicts
+- [x] Developer instance: the site comes first (updates before sending, keeping what only the instance changed) and new configs only go into the pack when chosen (only the ones changed after the mod generated them are offered)
 - [ ] Custom mods in the exported `.mrpack`
 - [ ] Clean up server files (blobs) no version or draft uses anymore
 - [ ] Export every version (.mrpack / zip)

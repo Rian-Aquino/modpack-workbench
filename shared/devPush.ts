@@ -49,8 +49,16 @@ export interface DevPushRequest {
   loader: string;
   loaderVersion: string;
   jars: DevJar[];
-  /** Instance configs (older mods don't send them: then the draft's files stay as they are) */
-  files?: PackFile[];
+  /**
+   * Instance configs (older mods don't send them: then the draft's files stay as they are). `untouched`: the file is
+   * still as the mod generated it (or as the developer last chose to leave it out), so it says nothing about the pack.
+   */
+  files?: (PackFile & { untouched?: boolean })[];
+  /**
+   * New configs (not in the draft nor in the base) the developer chose to put in the pack. When present, the other new
+   * configs stay out and come back as `candidates`; older mods don't send it, and then every new config goes in.
+   */
+  include?: string[];
   /** Conflicts where the sender prefers what is in the draft (keys from `DevConflict.key`) */
   keepDraft?: string[];
 }
@@ -90,4 +98,6 @@ export interface DevPushResult {
   missingBlobs: string[];
   /** How many instance files were left out by the pack's ignore list */
   ignoredFiles: number;
+  /** Changed configs that are not in the pack: they only go in if the developer ticks them (`include`) */
+  candidates?: PackFile[];
 }
