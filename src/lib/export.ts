@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import type { Mod, ModVersion, Pack } from './types';
+import type { ModInfo as Mod, ModVersion, Pack } from './types';
 import { loaderLabel } from './packCheck';
 
 export function download(filename: string, data: Blob | string, type = 'text/plain') {
@@ -11,20 +11,24 @@ export function download(filename: string, data: Blob | string, type = 'text/pla
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-const safeName = (s: string) => s.replace(/[^\w.\- ]+/g, '').trim().replace(/\s+/g, '-') || 'modpack';
+const safeName = (s: string) =>
+  s
+    .replace(/[^\w.\- ]+/g, '')
+    .trim()
+    .replace(/\s+/g, '-') || 'modpack';
 
 const LOADER_DEP_KEY: Record<string, string> = { neoforge: 'neoforge', fabric: 'fabric-loader', forge: 'forge', quilt: 'quilt-loader' };
 
 const envOf = (s?: string) => (s === 'required' || s === 'optional' || s === 'unsupported' ? s : undefined);
 
-/** Gera um .mrpack (formato do Modrinth, aceito por Prism, ATLauncher, Modrinth App...). */
+/** Builds a .mrpack (Modrinth's format, accepted by Prism, ATLauncher, Modrinth App...). */
 export async function exportMrpack(pack: Pack, mods: Map<string, Mod>, resolved: Map<string, ModVersion | null>) {
   const files = [];
   const skipped: string[] = [];
   for (const id of pack.modIds) {
     const mod = mods.get(id);
     const v = resolved.get(id);
-    const f = v?.files.find((x) => x.primary) ?? v?.files[0];
+    const f = v?.file;
     if (!mod || !v || !f || !f.sha1 || !f.sha512) {
       skipped.push(mod?.name ?? id);
       continue;
@@ -44,7 +48,6 @@ export async function exportMrpack(pack: Pack, mods: Map<string, Mod>, resolved:
     game: 'minecraft',
     versionId: '1.0.0',
     name: pack.name,
-    summary: pack.notes || undefined,
     files,
     dependencies: {
       minecraft: pack.mcVersion,
@@ -60,8 +63,7 @@ export async function exportMrpack(pack: Pack, mods: Map<string, Mod>, resolved:
 
 export function exportMarkdown(pack: Pack, mods: Map<string, Mod>, resolved: Map<string, ModVersion | null>) {
   const lines = [`# ${pack.name}`, '', `Minecraft ${pack.mcVersion} · ${loaderLabel(pack.loader)}${pack.loaderVersion ? ' ' + pack.loaderVersion : ''}`, ''];
-  if (pack.notes) lines.push(pack.notes, '');
-  lines.push(`| Mod | Versão | Link |`, `|---|---|---|`);
+  lines.push(`| Mod | Version | Link |`, `|---|---|---|`);
   for (const id of pack.modIds) {
     const m = mods.get(id);
     if (!m) continue;
@@ -72,12 +74,12 @@ export function exportMarkdown(pack: Pack, mods: Map<string, Mod>, resolved: Map
 
 export function exportCsv(pack: Pack, mods: Map<string, Mod>, resolved: Map<string, ModVersion | null>) {
   const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
-  const rows = [['nome', 'versao', 'arquivo', 'url', 'fonte'].join(',')];
+  const rows = [['name', 'version', 'file', 'url', 'source'].join(',')];
   for (const id of pack.modIds) {
     const m = mods.get(id);
     if (!m) continue;
     const v = resolved.get(id);
-    const f = v?.files.find((x) => x.primary) ?? v?.files[0];
+    const f = v?.file;
     rows.push([m.name, v?.versionNumber ?? '', f?.filename ?? '', m.url, m.source].map(esc).join(','));
   }
   download(`${safeName(pack.name)}.csv`, rows.join('\n'), 'text/csv');

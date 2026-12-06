@@ -1,0 +1,43 @@
+{
+  "env": {
+    "client": "Client",
+    "server": "Server",
+    "both": "Both",
+    "unknown": "Not stated"
+  },
+  "envDetail": {
+    "client": "Runs only on the client (in each player's game). Doesn't go on the server.",
+    "server": "Runs only on the server. Players don't need to install it.",
+    "bothRequired": "Must be on both the client and the server.",
+    "clientRequired": "Required on the client; optional on the server.",
+    "serverRequired": "Required on the server; optional on the client.",
+    "both": "Works on the client, on the server or on both.",
+    "unknown": "The platform didn't say where the mod runs."
+  },
+  "downloads": "{{n}} downloads",
+  "searchMod": "Search mod…",
+  "depType": {
+    "required": "requires",
+    "optional": "optional",
+    "incompatible": "incompatible",
+    "embedded": "embedded"
+  },
+  "sideSupport": {
+    "required": "required",
+    "optional": "optional",
+    "unsupported": "not needed",
+    "unknown": "?"
+  },
+  "sheet": {
+    "whereItRuns": "Where it runs",
+    "sides": "Client: {{client}} · Server: {{server}}",
+    "loaders": "Loaders",
+    "minecraft": "Minecraft:",
+    "communityTags": "Community tags",
+    "dependencies": "Dependencies",
+    "loadingDeps": "Downloading dependencies…",
+    "noDeps": "No dependencies declared.",
+    "relations": "Relations with other mods",
+    "alternatives": "Alternatives (same capability)"
+  }
+}

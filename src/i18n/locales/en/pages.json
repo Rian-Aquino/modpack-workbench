@@ -1,0 +1,53 @@
+{
+  "catalog": {
+    "title": "Catalog",
+    "description": "Search mods on Modrinth or CurseForge. Tags come from the community — open a mod to vote or add tags."
+  },
+  "roadmap": {
+    "title": "Roadmap",
+    "description": "What already exists and what is coming. Editable in ROADMAP.md."
+  },
+  "login": {
+    "titleSignup": "Create your account",
+    "titleForgot": "Forgot your password?",
+    "titleSignin": "Welcome back",
+    "descForgot": "We'll send you a link to create a new password.",
+    "desc": "Your account keeps your modpacks and lets you vote on and propose tags.",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least 8 characters.",
+    "resetSent": "If the email exists, we sent a reset link. (For now the link shows up in the server log.)",
+    "createAccount": "Create account",
+    "sendLink": "Send link",
+    "signIn": "Sign in",
+    "forgot": "Forgot my password",
+    "haveAccount": "← I already have an account",
+    "or": "or",
+    "continueWith": "Continue with {{provider}}",
+    "newPasswordTitle": "New password",
+    "newPasswordDesc": "Choose a password with at least 8 characters.",
+    "newPassword": "New password",
+    "invalidLink": "Invalid link.",
+    "passwordChanged": "Password changed. Sign in.",
+    "errors": {
+      "wrongCredentials": "Wrong email or password.",
+      "exists": "There is already an account with this email.",
+      "tooShort": "Password too short (at least 8 characters).",
+      "invalidEmail": "Invalid email."
+    }
+  },
+  "join": {
+    "title": "Invitation to edit a pack",
+    "signInFirst": "Sign in to your account (or create one) to accept the invitation.",
+    "signIn": "Sign in",
+    "alreadyOwner": "You already own <b>{{name}}</b>.",
+    "alreadyEditor": "You already edit <b>{{name}}</b>.",
+    "openPack": "Open the pack",
+    "invited": "<b>{{owner}}</b> invited you to edit <b>{{name}}</b>.",
+    "explain": "As an editor, you change the draft, send changes from your developer instance and publish versions. The pack still belongs to {{owner}}.",
+    "accept": "Join as editor",
+    "notNow": "Not now",
+    "joined": "You now edit “{{name}}”."
+  }
+}

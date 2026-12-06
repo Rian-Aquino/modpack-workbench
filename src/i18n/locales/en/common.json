@@ -1,0 +1,24 @@
+{
+  "appName": "Modpack Workbench",
+  "tagline": "build your modpacks",
+  "confirm": "Confirm",
+  "cancel": "Cancel",
+  "save": "Save",
+  "close": "Close",
+  "remove": "Remove",
+  "delete": "Delete",
+  "edit": "Edit",
+  "copy": "Copy",
+  "copied": "Copied",
+  "loading": "Loading…",
+  "loadMore": "Load more",
+  "somethingWentWrong": "Something went wrong",
+  "justNow": "just now",
+  "language": "Language",
+  "errors": {
+    "http": "Error {{status}}",
+    "serverDown": "Server unavailable — run \"npm run dev\" (starts the site and the API).",
+    "savePack": "Couldn't save the pack"
+  },
+  "copySuffix": "{{name}} (copy)"
+}

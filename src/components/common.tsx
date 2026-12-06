@@ -1,169 +1,158 @@
-import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../lib/db';
-import type { FeatureTag, Mod } from '../lib/types';
-import { dismissJob, useJobs } from '../lib/jobs';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { locale } from '../i18n';
+import { Avatar, Badge, Combobox, Group, Loader, Text, TextInput, Tooltip, useCombobox } from '@mantine/core';
+import { IconDeviceDesktop, IconDevicesPc, IconHelpCircle, IconServer } from '@tabler/icons-react';
+import type { ModEnv, ModInfo } from '../lib/types';
+import { envDetail, envLabel, modEnv } from '../lib/labels';
+import { searchMods } from '../lib/mods';
 
-export function TagChip({ tag, onRemove }: { tag: FeatureTag; onRemove?: () => void }) {
+export function ModIcon({ mod, size }: { mod: { iconUrl?: string | null; name: string }; size?: 'lg' | 'xl' }) {
   return (
-    <span className="chip" style={{ borderColor: tag.color + '99', color: tag.color, background: tag.color + '1a' }} title={tag.description}>
-      {tag.name}
-      {onRemove && (
-        <button onClick={onRemove} title="Remover">
-          ×
-        </button>
-      )}
-    </span>
+    <Avatar src={mod.iconUrl || null} alt="" size={size === 'xl' ? 64 : size === 'lg' ? 48 : 30} radius={size ? 'md' : 'sm'} color="gray" variant="filled">
+      {mod.name.slice(0, 1).toUpperCase()}
+    </Avatar>
   );
 }
 
-export function ModIcon({ mod, size }: { mod: Pick<Mod, 'iconUrl' | 'name'>; size?: 'lg' }) {
-  if (mod.iconUrl) return <img className={`mod-icon ${size ?? ''}`} src={mod.iconUrl} alt="" loading="lazy" />;
-  return <div className={`mod-icon ${size ?? ''}`} />;
-}
-
-export function SourceBadge({ mod }: { mod: Mod }) {
-  return (
-    <>
-      {mod.source === 'modrinth' && <span className="badge mr">Modrinth</span>}
-      {mod.source === 'curseforge' && <span className="badge cf">CurseForge</span>}
-      {mod.source === 'manual' && <span className="badge">Manual</span>}
-      {mod.curseforgeSlug && mod.source === 'modrinth' && <span className="badge cf" title="Também tem link do CurseForge">CF</span>}
-      {mod.needsReview && (
-        <span className="badge review" title="Vinculado pelo slug do CurseForge — confira se é o mesmo mod">
-          revisar
-        </span>
-      )}
-    </>
+export function SourceBadge({ mod }: { mod: Pick<ModInfo, 'source'> }) {
+  return mod.source === 'curseforge' ? (
+    <Badge size="xs" color="orange">
+      CurseForge
+    </Badge>
+  ) : (
+    <Badge size="xs" color="teal">
+      Modrinth
+    </Badge>
   );
 }
 
-export function useTags() {
-  const tags = useLiveQuery(() => db.tags.toArray(), []) ?? [];
-  const byId = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
-  return { tags: [...tags].sort((a, b) => a.name.localeCompare(b.name)), byId };
-}
+export const ENV_COLOR: Record<ModEnv, string> = { client: 'blue', server: 'orange', both: 'violet', unknown: 'gray' };
+export const ENV_ICON: Record<ModEnv, typeof IconServer> = { client: IconDeviceDesktop, server: IconServer, both: IconDevicesPc, unknown: IconHelpCircle };
 
-export function TagPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const { tags, byId } = useTags();
-  const [q, setQ] = useState('');
-  const available = tags.filter((t) => !value.includes(t.id) && t.name.toLowerCase().includes(q.toLowerCase()));
-  const createNew = async () => {
-    const name = q.trim();
-    if (!name) return;
-    const id = name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    if (!byId.has(id)) await db.tags.add({ id, name, color: randomColor(), exclusive: false });
-    onChange([...value, id]);
-    setQ('');
-  };
+/** Badge for the side the mod runs on: Client, Server or Both. */
+export function EnvBadge({ mod, size = 'sm' }: { mod: Pick<ModInfo, 'clientSide' | 'serverSide'>; size?: 'xs' | 'sm' | 'md' }) {
+  const env = modEnv(mod);
+  const Icon = ENV_ICON[env];
   return (
-    <div className="stack" style={{ gap: 6 }}>
-      <div className="row" style={{ gap: 4 }}>
-        {value.map((id) => byId.get(id) && <TagChip key={id} tag={byId.get(id)!} onRemove={() => onChange(value.filter((x) => x !== id))} />)}
-        {!value.length && <span className="muted small">Nenhuma feature marcada</span>}
-      </div>
-      <div className="row">
-        <input placeholder="Buscar ou criar feature…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (available[0] ? (onChange([...value, available[0].id]), setQ('')) : createNew())} style={{ flex: 1 }} />
-        {q && !tags.some((t) => t.name.toLowerCase() === q.trim().toLowerCase()) && (
-          <button className="sm" onClick={createNew}>
-            + Criar “{q.trim()}”
-          </button>
-        )}
-      </div>
-      <div className="row" style={{ gap: 4 }}>
-        {available.slice(0, q ? 20 : 30).map((t) => (
-          <button key={t.id} className="sm ghost" style={{ color: t.color }} onClick={() => onChange([...value, t.id])} title={t.description}>
-            + {t.name}
-          </button>
-        ))}
-      </div>
-    </div>
+    <Tooltip label={envDetail(mod)} multiline maw={260}>
+      <Badge size={size} color={ENV_COLOR[env]} variant="light" leftSection={<Icon size={size === 'xs' ? 10 : 12} />}>
+        {envLabel(env)}
+      </Badge>
+    </Tooltip>
   );
 }
 
-export function randomColor() {
-  const h = Math.floor(Math.random() * 360);
-  return hslToHex(h, 55, 58);
-}
-function hslToHex(h: number, s: number, l: number) {
-  l /= 100;
-  const a = (s * Math.min(l, 1 - l)) / 100;
-  const f = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const c = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-    return Math.round(255 * c).toString(16).padStart(2, '0');
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
-}
+/** 295.7M, 12K… in the current language. */
+export const fmtDownloads = (n: number) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
-/** Campo de busca que sugere mods do catálogo */
-export function ModSearch({ onPick, exclude, placeholder }: { onPick: (mod: Mod) => void; exclude?: Set<string>; placeholder?: string }) {
-  const [q, setQ] = useState('');
-  const results =
-    useLiveQuery(async () => {
-      const s = q.trim().toLowerCase();
-      if (s.length < 2) return [];
-      return db.mods
-        .filter((m) => !exclude?.has(m.id) && (m.name.toLowerCase().includes(s) || !!m.slug?.includes(s)))
-        .limit(10)
-        .toArray();
-    }, [q, exclude]) ?? [];
+/** Text field with a result list below it (generic, used by the mod and tag searches). */
+export function SearchBox<T>({
+  value,
+  onChange,
+  items,
+  getKey,
+  renderItem,
+  onPick,
+  placeholder,
+  loading,
+  empty,
+  size = 'sm',
+}: {
+  value: string;
+  onChange: (q: string) => void;
+  items: T[];
+  getKey: (item: T) => string;
+  renderItem: (item: T) => ReactNode;
+  onPick: (item: T) => void;
+  placeholder?: string;
+  loading?: boolean;
+  empty?: ReactNode;
+  size?: 'xs' | 'sm';
+}) {
+  const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() });
+  const show = value.trim().length > 0 && (items.length > 0 || !!empty);
+  useEffect(() => {
+    combobox.selectFirstOption();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
   return (
-    <div style={{ position: 'relative' }}>
-      <input placeholder={placeholder ?? 'Buscar mod no catálogo…'} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%' }} />
-      {results.length > 0 && (
-        <div className="card" style={{ position: 'absolute', zIndex: 10, left: 0, right: 0, padding: 4, maxHeight: 300, overflow: 'auto' }}>
-          {results.map((m) => (
-            <button
-              key={m.id}
-              className="ghost"
-              style={{ width: '100%', justifyContent: 'flex-start' }}
-              onClick={() => {
-                onPick(m);
-                setQ('');
-              }}
-            >
-              <ModIcon mod={m} /> {m.name} <span className="muted small">{m.loaders.join(', ')}</span>
-            </button>
+    <Combobox
+      store={combobox}
+      onOptionSubmit={(key) => {
+        const it = items.find((i) => getKey(i) === key);
+        if (it) onPick(it);
+        onChange('');
+        combobox.closeDropdown();
+      }}
+    >
+      <Combobox.Target>
+        <TextInput
+          size={size}
+          placeholder={placeholder}
+          value={value}
+          rightSection={loading ? <Loader size={14} /> : null}
+          onChange={(e) => {
+            onChange(e.currentTarget.value);
+            combobox.openDropdown();
+          }}
+          onFocus={() => combobox.openDropdown()}
+          onBlur={() => combobox.closeDropdown()}
+        />
+      </Combobox.Target>
+      <Combobox.Dropdown hidden={!show}>
+        <Combobox.Options mah={320} style={{ overflowY: 'auto' }}>
+          {items.map((it) => (
+            <Combobox.Option key={getKey(it)} value={getKey(it)}>
+              {renderItem(it)}
+            </Combobox.Option>
           ))}
-        </div>
-      )}
-    </div>
+          {items.length === 0 && empty && <Combobox.Empty>{empty}</Combobox.Empty>}
+        </Combobox.Options>
+      </Combobox.Dropdown>
+    </Combobox>
   );
 }
 
-export function JobsBar() {
-  const jobs = useJobs();
-  if (!jobs.length) return null;
+/** Field that searches mods (on Modrinth, through the server) and returns the chosen one. */
+export function ModSearch({ onPick, exclude, placeholder }: { onPick: (mod: ModInfo) => void; exclude?: Set<string>; placeholder?: string }) {
+  const { t } = useTranslation();
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<ModInfo[]>([]);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const s = q.trim();
+    if (s.length < 2) return setResults([]);
+    setLoading(true);
+    const t = setTimeout(() => {
+      searchMods({ q: s, limit: 10 })
+        .then((r) => setResults(r.hits))
+        .catch(() => setResults([]))
+        .finally(() => setLoading(false));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+  const shown = q.trim().length >= 2 ? results.filter((m) => !exclude?.has(m.id)) : [];
   return (
-    <div className="jobs">
-      {jobs.map((j) => (
-        <div className="job" key={j.id}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="small">{j.label}</span>
-            {!j.running && (
-              <button className="ghost sm" onClick={() => dismissJob(j.id)}>
-                ×
-              </button>
-            )}
-          </div>
-          <div className="progress">
-            <div style={{ width: `${j.total ? Math.min(100, (j.done / j.total) * 100) : 100}%` }} />
-          </div>
-          <div className="small muted" style={{ marginTop: 4 }}>
-            {j.running ? `${j.done}/${j.total}` : j.result}
-            {j.errors.length > 0 && <span style={{ color: 'var(--error)' }}> · {j.errors.length} erro(s)</span>}
-          </div>
-          {!j.running && j.errors.length > 0 && (
-            <details className="small muted">
-              <summary>Ver erros</summary>
-              {j.errors.slice(0, 20).map((e, i) => (
-                <div key={i}>{e}</div>
-              ))}
-            </details>
-          )}
-        </div>
-      ))}
-    </div>
+    <SearchBox
+      value={q}
+      onChange={setQ}
+      items={shown}
+      loading={loading}
+      getKey={(m) => m.id}
+      onPick={onPick}
+      placeholder={placeholder ?? t('mods.searchMod')}
+      renderItem={(m) => (
+        <Group gap="xs" wrap="nowrap">
+          <ModIcon mod={m} />
+          <Text size="sm" truncate>
+            {m.name}
+          </Text>
+          <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
+            {t('mods.downloads', { n: fmtDownloads(m.downloads) })}
+          </Text>
+        </Group>
+      )}
+    />
   );
 }

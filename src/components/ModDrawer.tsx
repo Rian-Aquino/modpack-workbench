@@ -1,0 +1,243 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Badge, Box, Button, Drawer, Group, Loader, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core';
+import { IconArrowsExchange, IconDevicesPc, IconDownload, IconExternalLink, IconLink, IconPuzzle, IconReplace, IconTags } from '@tabler/icons-react';
+import type { ModInfo } from '../lib/types';
+import { searchMods, useModDeps, useMods } from '../lib/mods';
+import { acceptedTags, useModTags, useTagIndex } from '../lib/community';
+import { loaderLabel } from '../lib/packCheck';
+import { sortMcDesc } from '../lib/versions';
+import { EnvBadge, fmtDownloads, ModIcon, SourceBadge } from './common';
+import { depModId } from '../lib/types';
+import { envDetail } from '../lib/labels';
+import { ModTagChips, ModTagVoter, PairRelations } from './community';
+import { SectionTitle } from './ui';
+import { AddToPackMenu } from './AddToPack';
+
+/** Side drawer with the mod page (empty `modId` = closed). */
+export function ModDrawer({ modId, onClose, onOpen }: { modId: string | null | undefined; onClose: () => void; onOpen: (id: string) => void }) {
+  // keeps the last id so the content doesn't vanish during the closing animation
+  const last = useRef(modId);
+  if (modId) last.current = modId;
+  return (
+    <Drawer opened={!!modId} onClose={onClose} withCloseButton={false} padding="xl" overlayProps={{ backgroundOpacity: 0.45, blur: 2 }}>
+      {last.current && <ModSheet modId={last.current} onClose={onClose} onOpen={onOpen} />}
+    </Drawer>
+  );
+}
+
+function Section({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
+  return (
+    <Box component="section">
+      <SectionTitle icon={icon}>{title}</SectionTitle>
+      {children}
+    </Box>
+  );
+}
+
+/** A mod's page: platform data, community tags and relations, dependencies. */
+function ModSheet({ modId, onClose, onOpen }: { modId: string; onClose: () => void; onOpen: (id: string) => void }) {
+  const { t } = useTranslation();
+  const mod = useMods([modId]).get(modId);
+  const { loading: depsLoading, deps } = useModDeps(modId);
+  const depMods = useMods(deps.map((d) => depModId(d)!));
+  const index = useTagIndex();
+  const scores = useModTags([modId]).get(modId);
+
+  // other mods with the same capability (server catalog)
+  const caps = acceptedTags(scores)
+    .filter((s) => index.byId.get(s.tagId)?.kind === 'capability')
+    .map((s) => s.tagId);
+  const capsKey = caps.join(',');
+  const [siblings, setSiblings] = useState<ModInfo[]>([]);
+  useEffect(() => {
+    let stale = false;
+    setSiblings([]);
+    if (!capsKey) return;
+    Promise.all(
+      capsKey
+        .split(',')
+        .slice(0, 3)
+        .map((tag) => searchMods({ tag, limit: 8 })),
+    )
+      .then((rs) => {
+        if (stale) return;
+        const seen = new Set([modId]);
+        setSiblings(rs.flatMap((r) => r.hits).filter((m) => !seen.has(m.id) && (seen.add(m.id), true)));
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [capsKey, modId]);
+  const siblingTags = useModTags(siblings.map((s) => s.id));
+
+  if (!mod)
+    return (
+      <Stack>
+        <Group justify="space-between">
+          <Group gap="sm">
+            <Skeleton height={64} width={64} radius="md" />
+            <Stack gap={6}>
+              <Skeleton height={18} width={180} />
+              <Skeleton height={12} width={120} />
+            </Stack>
+          </Group>
+          <Drawer.CloseButton onClick={onClose} />
+        </Group>
+        <Skeleton height={60} />
+        <Skeleton height={120} />
+      </Stack>
+    );
+
+  const releases = sortMcDesc(mod.gameVersions).filter((v) => /^\d+(\.\d+)+$/.test(v));
+
+  return (
+    <Stack gap="xl">
+      <Stack gap="md">
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <Group wrap="nowrap" gap="md">
+            <ModIcon mod={mod} size="xl" />
+            <Box style={{ minWidth: 0 }}>
+              <Title order={2} fz={22}>
+                {mod.name}
+              </Title>
+              <Group gap="md" mt={6} c="dimmed">
+                <Group gap={4} wrap="nowrap">
+                  <IconDownload size={14} />
+                  <Text size="sm" c="dimmed">
+                    {fmtDownloads(mod.downloads)}
+                  </Text>
+                </Group>
+                <SourceBadge mod={mod} />
+              </Group>
+            </Box>
+          </Group>
+          <Drawer.CloseButton onClick={onClose} />
+        </Group>
+        {mod.description && <Text size="sm">{mod.description}</Text>}
+        <Group gap="xs">
+          <AddToPackMenu mod={mod} />
+          <Button component="a" href={mod.url} target="_blank" rel="noreferrer" variant="default" rightSection={<IconExternalLink size={14} />}>
+            {mod.source === 'curseforge' ? 'CurseForge' : 'Modrinth'}
+          </Button>
+        </Group>
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
+          <Paper withBorder p={10} radius="md">
+            <Group gap={4} c="dimmed" wrap="nowrap" mb={6}>
+              <IconDevicesPc size={14} />
+              <Text size="xs" c="dimmed">
+                {t('mods.sheet.whereItRuns')}
+              </Text>
+            </Group>
+            <EnvBadge mod={mod} size="md" />
+            <Text size="xs" c="dimmed" mt={6}>
+              {envDetail(mod)}
+            </Text>
+            <Text size="xs" c="dimmed" mt={4}>
+              {t('mods.sheet.sides', { client: t(`mods.sideSupport.${mod.clientSide}`), server: t(`mods.sideSupport.${mod.serverSide}`) })}
+            </Text>
+          </Paper>
+          <Fact icon={<IconPuzzle size={14} />} label={t('mods.sheet.loaders')} value={mod.loaders.map(loaderLabel).join(', ') || '—'} />
+        </SimpleGrid>
+        {releases.length > 0 && (
+          <Group gap={4}>
+            <Text size="xs" c="dimmed" mr={4}>
+              {t('mods.sheet.minecraft')}
+            </Text>
+            {releases.slice(0, 10).map((v) => (
+              <Badge key={v} size="sm" variant="default">
+                {v}
+              </Badge>
+            ))}
+            {releases.length > 10 && (
+              <Text size="xs" c="dimmed">
+                +{releases.length - 10}
+              </Text>
+            )}
+          </Group>
+        )}
+      </Stack>
+
+      <Section title={t('mods.sheet.communityTags')} icon={<IconTags size={14} />}>
+        <ModTagVoter mod={mod} />
+      </Section>
+
+      <Section title={t('mods.sheet.dependencies')} icon={<IconLink size={14} />}>
+        {depsLoading ? (
+          <Group gap="xs">
+            <Loader size="xs" />
+            <Text size="sm" c="dimmed">
+              {t('mods.sheet.loadingDeps')}
+            </Text>
+          </Group>
+        ) : !deps.length ? (
+          <Text size="sm" c="dimmed">
+            {t('mods.sheet.noDeps')}
+          </Text>
+        ) : (
+          <Stack gap={4}>
+            {deps.map((d) => {
+              const id = depModId(d)!;
+              const dm = depMods.get(id);
+              return (
+                <Paper key={d.projectId} withBorder p={8} className="hover-card clickable" onClick={() => onOpen(id)}>
+                  <Group gap="sm" wrap="nowrap">
+                    {dm ? <ModIcon mod={dm} /> : <Skeleton height={28} width={28} />}
+                    <Text size="sm" fw={500} style={{ flex: 1 }} truncate>
+                      {dm?.name ?? d.projectId}
+                    </Text>
+                    <Text size="xs" c="dimmed" visibleFrom="xs">
+                      {d.loaders.map(loaderLabel).join(', ')}
+                    </Text>
+                    <Badge size="sm" color={d.type === 'required' ? 'grass' : d.type === 'incompatible' ? 'red' : 'gray'}>
+                      {t(`mods.depType.${d.type}`)}
+                    </Badge>
+                  </Group>
+                </Paper>
+              );
+            })}
+          </Stack>
+        )}
+      </Section>
+
+      <Section title={t('mods.sheet.relations')} icon={<IconArrowsExchange size={14} />}>
+        <PairRelations mod={mod} onOpen={onOpen} />
+      </Section>
+
+      {siblings.length > 0 && (
+        <Section title={t('mods.sheet.alternatives')} icon={<IconReplace size={14} />}>
+          <Stack gap={4}>
+            {siblings.map((s) => (
+              <Paper key={s.id} withBorder p={8} className="hover-card clickable" onClick={() => onOpen(s.id)}>
+                <Group gap="sm" wrap="nowrap">
+                  <ModIcon mod={s} />
+                  <Text size="sm" fw={500} style={{ flex: 1 }} truncate>
+                    {s.name}
+                  </Text>
+                  <ModTagChips index={index} quiet scores={siblingTags.get(s.id)?.filter((x) => caps.includes(x.tagId))} />
+                </Group>
+              </Paper>
+            ))}
+          </Stack>
+        </Section>
+      )}
+    </Stack>
+  );
+}
+
+function Fact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <Paper withBorder p={8} radius="md">
+      <Group gap={4} c="dimmed" wrap="nowrap">
+        {icon}
+        <Text size="xs" c="dimmed">
+          {label}
+        </Text>
+      </Group>
+      <Text size="sm" fw={500} mt={2} lineClamp={2}>
+        {value}
+      </Text>
+    </Paper>
+  );
+}

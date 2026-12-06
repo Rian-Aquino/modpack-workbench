@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** Roteamento por hash: #/catalog, #/packs/abc ... */
+/** Hash routing: #/catalog, #/packs/abc ... */
 export function useRoute(): string[] {
   const read = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const [parts, setParts] = useState(read);

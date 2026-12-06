@@ -1,0 +1,21 @@
+{
+  "optional": "optional",
+  "external": "dependencies outside the pack",
+  "overlap": "overlap",
+  "colorBy": "Mod color:",
+  "bySide": "Side",
+  "byTag": "Tag",
+  "legend": {
+    "requires": "requires",
+    "optional": "optional",
+    "incompatible": "incompatible / conflict",
+    "embedded": "embedded",
+    "redundant": "redundant (voted)",
+    "sameCapability": "same capability",
+    "outside": "outside the pack"
+  },
+  "emptyTitle": "Nothing to show yet",
+  "emptyHint": "Add mods to the pack to see the dependencies, conflicts and overlaps between them.",
+  "footer_one": "{{count}} node · red/yellow border = mod with an error/warning in the check · click a mod to highlight its links and open its page.",
+  "footer_other": "{{count}} nodes · red/yellow border = mod with an error/warning in the check · click a mod to highlight its links and open its page."
+}

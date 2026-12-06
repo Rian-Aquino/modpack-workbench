@@ -1,0 +1,69 @@
+{
+  "tagKind": {
+    "category": {
+      "label": "Category",
+      "help": "Only groups other tags; takes no votes."
+    },
+    "capability": {
+      "label": "Capability",
+      "help": "Replaces or optimizes a game system. Two mods with the same capability may be redundant — the pack builder warns about it."
+    },
+    "feature": {
+      "label": "Feature",
+      "help": "Adds or does something (biomes, structures, animations…). Mods with the same feature live together."
+    },
+    "trait": {
+      "label": "Trait",
+      "help": "A trait of the mod: lightweight, library, vanilla style…"
+    },
+    "ecosystem": {
+      "label": "Ecosystem",
+      "help": "Integration with, or addon for, another mod."
+    }
+  },
+  "pair": {
+    "redundant": {
+      "label": "Redundant (do the same thing)",
+      "short": "redundant"
+    },
+    "complementary": {
+      "label": "Complementary (work together)",
+      "short": "complementary"
+    },
+    "incompatible": {
+      "label": "Incompatible (break together)",
+      "short": "incompatible"
+    },
+    "needs_patch": {
+      "label": "Need a patch to work together",
+      "short": "need a patch"
+    }
+  },
+  "votesTooltip": "{{up}} agree, {{down}} disagree",
+  "noTag": "no tag",
+  "searchTag": "Search tag (e.g. culling, LOD, biomes)…",
+  "proposed": "proposed",
+  "noTagFound": "No tag found.",
+  "proposeNew": "Propose “{{name}}” →",
+  "agree": "Agree",
+  "disagree": "Disagree",
+  "serverDown": "Server unavailable: {{error}}",
+  "noTagsYet": "No tags yet. Add one below — your tag counts as an “agree” vote.",
+  "addTag": "+ Add tag…",
+  "suggestions": "Suggestions:",
+  "signInToVote": "<link>Sign in</link> to vote.",
+  "noRelations": "No relations recorded.",
+  "relationWith": "with",
+  "source": "source ↗",
+  "deleteRelation": "Delete relation",
+  "deleteRelationMsg": "This relation and its votes will be deleted.",
+  "delete": "Delete",
+  "cancelRelation": "− Cancel",
+  "addRelation": "+ Record a relation with another mod",
+  "withMod": "with <b>{{name}}</b>",
+  "change": "change",
+  "whichMod": "Which mod?",
+  "note": "Note (optional)",
+  "sourceLink": "Source link: issue, wiki… (optional)",
+  "record": "Record"
+}
