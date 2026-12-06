@@ -12,7 +12,7 @@ npm run dev
 
 Open http://localhost:5178. `npm run dev` starts the site (Vite, port 5178) and the API (port 8787) together; Vite forwards `/api` to the API. To start just one of them: `npm run dev:web` or `npm run dev:server`.
 
-**Where the data lives:** everything is on the server, in SQLite (`server/data/app.db`, outside git): accounts, each account's packs, tags, votes, relations between mods and the mod catalog.
+**Where the data lives:** everything is on the server, in SQLite (`server/data/app.db`, outside git; Turso in production): accounts, each account's packs, tags, votes, relations between mods and the mod catalog.
 
 **How the catalog is built:** there is no list to import. Mods come into the server (with Modrinth data, versions and dependencies) as someone searches, opens, votes on or adds them to a pack. The ones that have no tag yet show up in **Tags → Untagged mods** for the community to classify.
 
@@ -33,7 +33,49 @@ npm run build
 npm start
 ```
 
-The API serves the built site (`dist/`) on the same port. Set `BETTER_AUTH_URL` to the public URL.
+The API serves the built site (`dist/`) on the same port. Set `BETTER_AUTH_URL` to the public URL. To put it online for free, see [Deploy](#deploy-vercel--turso--supabase).
+
+## Deploy (Vercel + Turso + Supabase)
+
+Everything on free plans, nothing on your own machine:
+
+| Part | Service | What goes there |
+|---|---|---|
+| Site + API | **Vercel** (Hobby) | `dist/` as static files and the whole API as one Node function (`server/src/vercel.ts`). Free `*.vercel.app` domain with HTTPS. |
+| Database | **Turso** | The same SQLite, remote (libSQL). Locally it stays the `server/data/app.db` file. |
+| Files | **Supabase Storage** | Configs and custom mods (`blobs/<sha512>`), in a private bucket. Locally they stay in `server/data/blobs`. |
+
+How it fits together:
+
+- `npm run build:vercel` (Vercel's build command, in `vercel.json`) builds the site, runs the migrations against Turso (`npm run migrate`, production deployments only) and assembles `.vercel/output` (`scripts/build-vercel.mjs`): the static site, the function bundled by esbuild with the Workbench Sync `.jar` (`server/assets/workbench-sync.jar`) and a daily cron.
+- Vercel caps a request or response at ~4.5 MB, so files don't go through the API: uploads (custom mods from the site, configs and `.jar` files from the developer instance) go straight to Supabase through a signed link (`POST /api/packs/:id/uploads`, `POST /api/dev/uploads`), and the server checks the sha512 before keeping the file. Downloads are redirected to a signed link.
+- Turso doesn't keep `PRAGMA foreign_keys` between requests, so the `ON DELETE CASCADE` are also done by triggers (`ensureCascadeTriggers` in `server/src/db.ts`).
+- The free plans pause when idle (Supabase after 1 week, Turso after 10 days): the daily cron (`/api/cron/daily`) touches both and deletes abandoned uploads.
+
+### First time
+
+1. **GitHub**: push this repository to GitHub (private is fine).
+2. **Turso** (https://turso.tech, sign in with GitHub): create a database in the region closest to Vercel's (`aws-us-east-1`, Washington). Copy its URL (`libsql://…`) and create a token.
+   - To take the current data along instead of starting empty, create the database from the local file with the Turso CLI: stop the local server and run `turso db import server/data/app.db` (it creates a database named `app`). Starting empty, the first account created becomes admin (or the ones in `ADMIN_EMAILS`).
+3. **Supabase** (https://supabase.com): create a project. In *Project Settings → API keys*, copy the project URL and the **secret / service_role** key (server only). The `files` bucket is created by the first deploy.
+4. **Vercel** (https://vercel.com, sign in with GitHub): *Add New → Project*, import the repository. Framework: **Other** (the rest comes from `vercel.json`). Before deploying, in *Environment Variables* (Production only), add:
+
+| Variable | Value |
+|---|---|
+| `BETTER_AUTH_SECRET` | a new random secret (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
+| `BETTER_AUTH_URL` | the site URL, e.g. `https://your-pack.vercel.app` (after the first deploy, if the name changes, update it and redeploy) |
+| `DATABASE_URL` / `DATABASE_AUTH_TOKEN` | Turso URL and token |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_KEY` | Supabase project URL and secret key |
+| `CRON_SECRET` | another random secret (Vercel sends it to the daily cron) |
+| `ADMIN_EMAILS` | your e-mail (optional) |
+| `CURSEFORGE_API_KEY` | optional, as in `server/.env` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional; in Google's console add the redirect `https://your-pack.vercel.app/api/auth/callback/google` |
+
+5. Deploy. Every push to the main branch deploys again; pushes to other branches make previews that don't touch the database.
+
+### Updating Workbench Sync
+
+The `.jar` the site distributes is `server/assets/workbench-sync.jar` (in git). After changing the mod: `gradlew jar` in its project, copy `build/libs/workbench_sync-*.jar` over that file, commit and push. Locally, `server/data/workbench-sync.jar` takes precedence if it exists.
 
 ## What's there
 
@@ -95,6 +137,8 @@ A Java program (separate project, in `../../modpack-workbench`) that keeps the i
 - If the instance differs from the channel's version, the window opens with the notes and the changes. **Update now** downloads, checks the sha512 and swaps the files right there; the game opens right after, already with the new pack. No need to close and reopen.
 - Works with any loader (reads the Minecraft and loader version from the instance's `mmc-pack.json` and warns if they differ from the pack). The log is in `minecraft/.workbench_sync/updater.log`.
 - If the command fails (broken Java, for example), Prism doesn't open the game and shows the error in the instance console.
+- **Prism metadata**: for each Modrinth / CurseForge mod of the pack, Workbench Sync writes `mods/.index/<slug>.pw.toml` (the same format Prism writes when it installs a mod). That way Prism knows the mod is installed and doesn't download it again when another mod added in Prism depends on it. Only files with the `x-workbench-sync` key are Workbench Sync's; Prism's own metadata is never touched.
+- **Duplicate mods**: two `.jar` files with the same mod ID crash the game, so the pre-launch disables the extra copy (renames it to `.jar.disabled`, which Prism lists as a disabled mod) and says so in the window. For players the pack's file stays; in developer mode the newest version stays, so the next push takes it to the draft.
 
 ### Memory and Java arguments
 
@@ -115,7 +159,7 @@ A Java program (separate project, in `../../modpack-workbench`) that keeps the i
 - The client installs every mod of the pack (server ones run on the single-player internal server). On a dedicated server, it only checks and logs what is missing or different, not counting client mods.
 - Without internet, the game goes on with the files it already has.
 
-For the site to serve the Prism zip, the `.jar` and the kit, build the `.jar` (`gradlew build` in the mod project) and copy it to `server/data/workbench-sync.jar` (or point `SYNC_JAR` to it).
+The site serves the Prism zip, the `.jar` and the kit with `server/assets/workbench-sync.jar` (see [Updating Workbench Sync](#updating-workbench-sync)); `server/data/workbench-sync.jar`, if it exists, takes precedence locally, and `SYNC_JAR` points to another one.
 
 ### Developer mode (building the pack from the instance)
 
@@ -130,7 +174,7 @@ For the site to serve the Prism zip, the `.jar` and the kit, build the `.jar` (`
 
 - The developer instance also sends the `config`, `defaultconfigs` and `kubejs` folders (up to 8 MB per file, 3000 files and 100 MB in total). Always left out: `config/workbench_sync.json`, backups and temporary files (`.bak`, `.old`, `.tmp`, `.log`, `.lock`) and the folders KubeJS generates (`kubejs/exported`, `kubejs/probe`).
 - In the Versions tab, the **Configs** card shows the draft's files. Each one can be opened, and a file or folder can be taken out of the pack: it goes into the ignore list, and the instance stops sending it.
-- The server stores each file by sha512 in `server/data/blobs` (or `BLOB_DIR`). The same content in several versions takes space once. Before saving the draft, the instance sends only the files the server doesn't have yet (`POST /api/dev/blobs`). The launcher downloads through `/api/m/<code>/file/<sha512>`, which only serves files from versions of that pack.
+- The server stores each file by sha512 in `server/data/blobs` (or `BLOB_DIR`; in production, Supabase Storage). The same content in several versions takes space once. Before saving the draft, the instance sends only the files the server doesn't have yet, straight to the storage through upload links (`POST /api/dev/uploads`). The launcher downloads through `/api/m/<code>/file/<sha512>`, which only serves files from versions of that pack.
 - The manifest with configs uses format 3. A Workbench Sync from before this change can't read that format and asks to download the kit again.
 - In the player's instance, a config is only swapped when the pack changed that file since the installed version. If the player had changed it, their copy goes to `.workbench_sync/replaced`. A config the pack didn't change stays as it is, even if edited (by the player or by the mod itself when the game opens). A config that leaves the pack stays on disk.
 - On the dedicated server, the log separates mods that differ from the pack (warning) from configs that differ (info only, because the server may have its own).
@@ -178,7 +222,7 @@ The language picker shows up by itself in the account menu once there is more th
 ## Stack
 
 - Site: Vite + React + TypeScript, Mantine, i18next, Cytoscape (with dagre) and JSZip.
-- API: Hono on Node, Better Auth (e-mail/password + OAuth), Kysely + better-sqlite3. Only the API talks to Modrinth (with a cache: projects for 24 h, versions for 6 h).
+- API: Hono on Node, Better Auth (e-mail/password + OAuth), Kysely + libSQL (local SQLite file or Turso), files on disk or in Supabase Storage. Only the API talks to Modrinth (with a cache: projects for 24 h, versions for 6 h).
 
 ## Layout
 

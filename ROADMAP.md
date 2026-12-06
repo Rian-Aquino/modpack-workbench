@@ -35,6 +35,7 @@
 - [x] Developer mode, phase 1: the pack builder's instance identifies the .jar files (Modrinth by sha512, CurseForge by fingerprint) and sends the mod list to the draft; versions are still published on the site
 - [x] Developer mode, phase 2: configs (`config`, `defaultconfigs`, `kubejs`) in versions, stored by hash, sent from the instance and distributed by Workbench Sync without deleting what the player changed
 - [x] Workbench Sync in Prism/MultiMC's pre-launch: ready instance zip per channel, command to hook up an existing instance, update before the game opens (any loader); the mod stays for other launchers
+- [x] Prism metadata (`mods/.index`) for the pack's mods, so Prism doesn't download them again as another mod's dependency; duplicate mods (same mod ID) disabled before the game opens
 - [x] Recommended memory and Java arguments: the Prism zip starts with them, and on updates Workbench Sync only warns whoever still had the previous recommendation (or is below the minimum)
 - [ ] Connector for existing instances: one click (or an `.exe`) that finds Prism and puts the `.jar` and the command in the chosen instance, with nothing to paste by hand
 - [ ] Apply the recommended memory automatically (only with Prism closed: it keeps `instance.cfg` in memory and rewrites it when the game opens)
@@ -49,7 +50,8 @@
 - [ ] Real password recovery by e-mail (today the link goes to the server log)
 - [ ] Public page for each mod with tags and relations (without needing the mod in the catalog)
 - [ ] Vote weight by reputation / limit votes from new accounts
-- [ ] Deploy (domain, HTTPS, SQLite backup)
+- [x] Deploy on free plans: Vercel (site + API), Turso (database), Supabase Storage (files), with direct uploads and a daily keep-alive
+- [ ] Database backup (Turso export) and a custom domain
 
 ## v0.5 — CurseForge and data quality
 - [x] CurseForge mods in packs and in Workbench Sync through the API (key on the server only), with guided manual download when the author doesn't allow downloads by other apps

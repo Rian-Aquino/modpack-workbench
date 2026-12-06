@@ -1,15 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import SQLite from 'better-sqlite3';
-import { Kysely, SqliteDialect, sql, type Generated } from 'kysely';
+import { Kysely, sql, type Generated } from 'kysely';
 import { env } from './env.ts';
 import { ENGLISH_TAGS } from './englishTags.ts';
+import { LibsqlDialect, openLibsql } from './libsql.ts';
 
-mkdirSync(dirname(env.databasePath), { recursive: true });
-export const sqlite = new SQLite(env.databasePath);
-sqlite.pragma('journal_mode = WAL');
-sqlite.pragma('foreign_keys = ON');
+/**
+ * The database is SQLite through libSQL: a local file in development (server/data/app.db) or a Turso database
+ * in production (DATABASE_URL=libsql://…). The SQL is the same in both.
+ */
+if (env.databaseUrl.startsWith('file:')) mkdirSync(dirname(env.databasePath), { recursive: true });
+export const libsql = await openLibsql(env.databaseUrl, env.databaseToken);
 
 // Better Auth tables (user, session, account, verification) are created by Better Auth itself.
 export interface UserTable {
@@ -203,7 +205,7 @@ export interface DB {
   app_migration: MigrationTable;
 }
 
-export const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
+export const db = new Kysely<DB>({ dialect: new LibsqlDialect(libsql) });
 
 /** Migrations of the app tables, in order. Never edit one that was already applied — add a new one. */
 const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
@@ -532,6 +534,41 @@ export async function migrateApp() {
     });
     console.log(`[db] migration applied: ${m.name}`);
   }
+}
+
+const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+/**
+ * Turso doesn't keep `PRAGMA foreign_keys` from one request to the next, so the ON DELETE CASCADE / SET NULL of every
+ * table (the app's and Better Auth's) are also done by triggers. Where SQLite already did them (local database), the
+ * trigger finds nothing left to do. Idempotent: runs after every migration.
+ */
+export async function ensureCascadeTriggers() {
+  const tables = await sql<{ name: string }>`select name from sqlite_master where type = 'table' and name not like 'sqlite_%'`.execute(db);
+  let created = 0;
+  for (const { name: child } of tables.rows) {
+    const fks = await sql<{ id: number; table: string; from: string; to: string | null; on_delete: string }>`select * from pragma_foreign_key_list(${child})`.execute(db);
+    const byId = new Map<number, typeof fks.rows>();
+    for (const fk of fks.rows) byId.set(fk.id, [...(byId.get(fk.id) ?? []), fk]);
+    for (const cols of byId.values()) {
+      const action = cols[0].on_delete.toUpperCase();
+      if (action !== 'CASCADE' && action !== 'SET NULL') continue;
+      const parent = cols[0].table;
+      let to = cols.map((c) => c.to);
+      if (to.some((t) => !t)) {
+        const pk = await sql<{ name: string; pk: number }>`select name, pk from pragma_table_info(${parent}) where pk > 0 order by pk`.execute(db);
+        to = pk.rows.map((r) => r.name);
+      }
+      const where = cols.map((c, i) => `${quote(c.from)} = OLD.${quote(to[i]!)}`).join(' AND ');
+      const body = action === 'CASCADE' ? `DELETE FROM ${quote(child)} WHERE ${where}` : `UPDATE ${quote(child)} SET ${cols.map((c) => `${quote(c.from)} = NULL`).join(', ')} WHERE ${where}`;
+      const trigger = `fk_${child}_${cols.map((c) => c.from).join('_')}_${action === 'CASCADE' ? 'del' : 'null'}`.replace(/[^\w]/g, '_');
+      const exists = await sql<{ n: number }>`select count(*) as n from sqlite_master where type = 'trigger' and name = ${trigger}`.execute(db);
+      if (exists.rows[0].n) continue;
+      await sql.raw(`CREATE TRIGGER ${quote(trigger)} AFTER DELETE ON ${quote(parent)} FOR EACH ROW BEGIN ${body}; END`).execute(db);
+      created++;
+    }
+  }
+  if (created) console.log(`[db] ${created} cascade trigger(s) created`);
 }
 
 export async function audit(userId: string | null, action: string, entity: string, entityId: string, data: unknown = {}) {

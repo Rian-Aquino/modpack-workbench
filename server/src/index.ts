@@ -1,22 +1,13 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { env } from './env.ts';
-import { auth, migrateAuth } from './auth.ts';
-import { migrateApp } from './db.ts';
-import { seedTaxonomy } from './seed.ts';
-import { api } from './routes.ts';
+import { migrate } from './migrate.ts';
+import { app } from './app.ts';
 
-console.log(`[server] starting (port ${env.port}, database ${env.databasePath})…`);
-await migrateAuth();
-await migrateApp();
-await seedTaxonomy();
-
-const app = new Hono();
-app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
-app.route('/api', api);
+console.log(`[server] starting (port ${env.port}, database ${env.databaseUrl.replace(/\?.*$/, '')})…`);
+await migrate();
 
 // In production the server itself serves the built site (npm run build → dist/)
 const dist = resolve(import.meta.dirname, '../../dist');

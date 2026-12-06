@@ -35,7 +35,7 @@ import { loaderVersions } from './loaderVersions.ts';
 import { devPush, hashDevKey, newDevKey, packForDevKey } from './devPush.ts';
 import { DEV_CONFIG_PATH, type DevConfig, type DevPushRequest } from '../../shared/devPush.ts';
 import { checkFileList, MAX_FILE_SIZE, sortFiles, validFilePath, validSha512, type PackFile } from '../../shared/packFiles.ts';
-import { missingBlobs, putBlob, readBlob } from './blobs.ts';
+import { blobDownloadUrl, createUpload, finishUpload, missingBlobs, putBlob, readBlob, storageMaintenance, usesLocalDisk, validLocalUpload, writeLocalUpload } from './blobs.ts';
 import { cleanInstanceSettings, prismInstanceFiles, type InstanceSettings } from '../../shared/instance.ts';
 import { cleanOwnMods, matchOwnMod, MAX_OWN_JAR, ownModFromJar, ownModsMissingLink, ownToVersionMod, validJarName, versionModToOwn, type OwnMod } from '../../shared/ownMods.ts';
 import { readJarMeta } from './jarMeta.ts';
@@ -60,7 +60,7 @@ const requireUser = (c: Context<Env>) => {
 const isMod = (u: SessionUser | null) => u?.role === 'moderator' || u?.role === 'admin';
 const requireMod = (c: Context<Env>) => {
   const u = requireUser(c);
-  if (!isMod(u)) throw new HTTPException(403, { message: 'Apenas moderadores.' });
+  if (!isMod(u)) throw new HTTPException(403, { message: 'Moderators only.' });
   return u;
 };
 
@@ -614,7 +614,7 @@ api.get('/packs', async (c) => {
 api.post('/packs', async (c) => {
   const user = requireUser(c);
   const body = await c.req.json<PackPatch>();
-  const cols = packColumns({ name: 'Novo modpack', mcVersion: '1.21.1', loader: 'neoforge', ...body });
+  const cols = packColumns({ name: 'New modpack', mcVersion: '1.21.1', loader: 'neoforge', ...body });
   const now = Date.now();
   const row: PackRow = {
     id: crypto.randomUUID(),
@@ -967,10 +967,22 @@ api.get('/packs/:id/own-mods/:modId/file', async (c) => {
 api.post('/packs/:id/own-mods', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
-  const filename = decodeURIComponent(c.req.header('x-file-name') ?? '');
-  if (!validJarName(filename)) throw new HTTPException(400, { message: 'Choose a .jar file.' });
-  if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: `The .jar is over ${MAX_OWN_JAR / 1024 / 1024} MB.` });
-  const data = new Uint8Array(await c.req.arrayBuffer());
+  let filename: string;
+  let data: Uint8Array;
+  if ((c.req.header('content-type') ?? '').includes('application/json')) {
+    // the .jar was already sent straight to the storage (POST /packs/:id/uploads)
+    const body = await c.req.json<{ uploadId?: string; sha512?: string; filename?: string }>();
+    filename = String(body.filename ?? '');
+    if (!validJarName(filename)) throw new HTTPException(400, { message: 'Choose a .jar file.' });
+    const up = await finishUpload(String(body.uploadId ?? ''), String(body.sha512 ?? ''), MAX_OWN_JAR).catch(() => ({ error: 'Invalid upload.' }));
+    if ('error' in up) throw new HTTPException(400, { message: up.error });
+    data = up.data;
+  } else {
+    filename = decodeURIComponent(c.req.header('x-file-name') ?? '');
+    if (!validJarName(filename)) throw new HTTPException(400, { message: 'Choose a .jar file.' });
+    if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: `The .jar is over ${MAX_OWN_JAR / 1024 / 1024} MB.` });
+    data = new Uint8Array(await c.req.arrayBuffer());
+  }
   if (!data.length || data.length > MAX_OWN_JAR) throw new HTTPException(413, { message: `The .jar is over ${MAX_OWN_JAR / 1024 / 1024} MB.` });
   if (data[0] !== 0x50 || data[1] !== 0x4b) throw new HTTPException(400, { message: "That doesn't look like a .jar." });
   const sha512 = createHash('sha512').update(data).digest('hex');
@@ -995,14 +1007,29 @@ api.post('/packs/:id/own-mods', async (c) => {
   return c.json({ pack: packOut({ ...row, ...cols }), mod, warning });
 });
 
+/** Biggest file the API sends itself; bigger ones go through a direct storage link (Vercel caps a response at ~4.5 MB). */
+const MAX_PROXIED = 4 * 1024 * 1024;
+
 async function fileResponse(c: Context<Env>, sha512: string, inline = false, filename?: string) {
-  let data: Buffer;
+  const gone = () => new HTTPException(410, { message: 'The file is gone from the server.' });
+  // downloads (Workbench Sync, the site's links) go straight to the storage when there is one
+  if (!inline) {
+    const url = await blobDownloadUrl(sha512, filename).catch(() => {
+      throw gone();
+    });
+    if (url) return c.redirect(url, 302);
+  }
+  let data: Uint8Array;
   try {
     data = await readBlob(sha512);
   } catch {
-    throw new HTTPException(410, { message: 'O arquivo sumiu do servidor.' });
+    throw gone();
   }
-  return c.body(new Uint8Array(data), 200, {
+  if (data.length > MAX_PROXIED) {
+    const url = await blobDownloadUrl(sha512, filename);
+    if (url) return c.redirect(url, 302);
+  }
+  return c.body(data, 200, {
     'Content-Type': inline ? 'text/plain; charset=utf-8' : 'application/octet-stream',
     ...(filename ? { 'Content-Disposition': `attachment; filename="${filename.replace(/[^\w.+()\- ]/g, '_')}"` } : {}),
     'Cache-Control': 'private, max-age=31536000, immutable',
@@ -1168,7 +1195,7 @@ api.post('/dev/blobs', async (c) => {
     if (data.length > MAX_FILE_SIZE || total > MAX_BLOB_BATCH) throw new HTTPException(413, { message: 'File or batch too big.' });
     if (!(await putBlob(b.sha512, data))) bad.push(b.sha512);
   }
-  if (bad.length) throw new HTTPException(400, { message: `${bad.length} arquivo(s) chegaram diferentes do hash informado.` });
+  if (bad.length) throw new HTTPException(400, { message: `${bad.length} file(s) arrived different from the given hash.` });
   return c.json({ ok: true, stored: blobs.length });
 });
 
@@ -1183,8 +1210,80 @@ api.put('/dev/blobs/:sha512', async (c) => {
   if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: 'File too big.' });
   const data = new Uint8Array(await c.req.arrayBuffer());
   if (data.length > MAX_OWN_JAR) throw new HTTPException(413, { message: 'File too big.' });
-  if (!(await putBlob(sha512, data))) throw new HTTPException(400, { message: 'O arquivo chegou diferente do hash informado.' });
+  if (!(await putBlob(sha512, data))) throw new HTTPException(400, { message: 'The file arrived different from the given hash.' });
   return c.json({ ok: true });
+});
+
+/**
+ * Called by Workbench Sync in developer mode: upload links for the files the server doesn't have yet. The bytes go
+ * straight to the storage (PUT on each link); then /dev/uploads/done checks them.
+ */
+api.post('/dev/uploads', async (c) => {
+  const auth = c.req.header('authorization') ?? '';
+  const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!key) throw new HTTPException(401, { message: 'Developer key missing.' });
+  await packForDevKey(key);
+  const body = await c.req.json<{ files?: { sha512: string; size: number }[] }>();
+  const files = Array.isArray(body.files) ? body.files : [];
+  if (files.length > 2000) throw new HTTPException(400, { message: 'Too many files.' });
+  for (const f of files) if (!f || !validSha512(f.sha512) || !(f.size >= 0) || f.size > MAX_OWN_JAR) throw new HTTPException(400, { message: 'Invalid file list (or file over the limit).' });
+  const missing = await missingBlobs(files.map((f) => f.sha512));
+  const uploads = await Promise.all(missing.map(async (sha512) => ({ sha512, ...(await createUpload()) })));
+  return c.json({ uploads });
+});
+
+/** Called by Workbench Sync after sending the bytes: checks each upload's hash and stores it. */
+api.post('/dev/uploads/done', async (c) => {
+  const auth = c.req.header('authorization') ?? '';
+  const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!key) throw new HTTPException(401, { message: 'Developer key missing.' });
+  await packForDevKey(key);
+  const body = await c.req.json<{ uploads?: { id: string; sha512: string }[] }>();
+  const uploads = Array.isArray(body.uploads) ? body.uploads.slice(0, 2000) : [];
+  const bad: string[] = [];
+  for (const u of uploads) {
+    const r = await finishUpload(String(u?.id ?? ''), String(u?.sha512 ?? ''), MAX_OWN_JAR).catch((e: Error) => ({ error: e.message }));
+    if ('error' in r) bad.push(`${String(u?.sha512 ?? '').slice(0, 12)}: ${r.error}`);
+  }
+  if (bad.length) throw new HTTPException(400, { message: `${bad.length} file(s) didn't arrive right (${bad.slice(0, 3).join('; ')}).` });
+  return c.json({ ok: true, stored: uploads.length });
+});
+
+/** Upload link for a custom mod's .jar sent from the site (the bytes go straight to the storage). */
+api.post('/packs/:id/uploads', async (c) => {
+  requireUser(c);
+  await packAccess(c);
+  return c.json(await createUpload());
+});
+
+/** Local storage only (development): receives the bytes of an upload link. In production the links point to Supabase. */
+api.put('/uploads/:id', async (c) => {
+  if (!usesLocalDisk()) throw new HTTPException(404, { message: 'Not found.' });
+  const id = c.req.param('id');
+  if (!validLocalUpload(id, Number(c.req.query('e')), c.req.query('s') ?? '')) throw new HTTPException(403, { message: 'Invalid or expired upload link.' });
+  if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: 'File too big.' });
+  const data = new Uint8Array(await c.req.arrayBuffer());
+  if (data.length > MAX_OWN_JAR) throw new HTTPException(413, { message: 'File too big.' });
+  await writeLocalUpload(id, data);
+  return c.json({ ok: true });
+});
+
+/**
+ * Daily maintenance (Vercel Cron, with Authorization: Bearer CRON_SECRET): removes abandoned uploads and, by
+ * touching the database and the storage, keeps the free Turso and Supabase plans from pausing.
+ */
+api.get('/cron/daily', async (c) => {
+  if (!env.cronSecret || c.req.header('authorization') !== `Bearer ${env.cronSecret}`) throw new HTTPException(401, { message: 'Unauthorized.' });
+  const packs = Number(
+    (
+      await db
+        .selectFrom('pack')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .executeTakeFirst()
+    )?.n ?? 0,
+  );
+  const storage = await storageMaintenance();
+  return c.json({ ok: true, packs, ...storage });
 });
 
 // ---------------- editors and activity ----------------

@@ -120,13 +120,28 @@ export function reloadPacks() {
   store.bump();
 }
 
-/** Uploads a .jar as a custom mod of the pack (or as a new version of one already in it). */
+const httpError = async (res: Response) => {
+  const data = await res.json().catch(() => ({}));
+  return new Error(data.error ?? i18n.t('common.errors.http', { status: res.status }));
+};
+
+/**
+ * Uploads a .jar as a custom mod of the pack (or as a new version of one already in it). The bytes go straight to
+ * the file storage through a link from the server (the API doesn't take big bodies), then the server checks them.
+ */
 export async function uploadOwnMod(packId: string, file: File) {
+  const bytes = await file.arrayBuffer();
+  const sha512 = [...new Uint8Array(await crypto.subtle.digest('SHA-512', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const link = await fetch(`/api/packs/${packId}/uploads`, { method: 'POST', credentials: 'include' });
+  if (!link.ok) throw await httpError(link);
+  const up = (await link.json()) as { id: string; url: string; headers: Record<string, string> };
+  const sent = await fetch(up.url, { method: 'PUT', headers: { 'content-type': 'application/octet-stream', ...up.headers }, body: bytes });
+  if (!sent.ok) throw await httpError(sent);
   const res = await fetch(`/api/packs/${packId}/own-mods`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'content-type': 'application/java-archive', 'x-file-name': encodeURIComponent(file.name) },
-    body: file,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ uploadId: up.id, sha512, filename: file.name }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? i18n.t('common.errors.http', { status: res.status }));

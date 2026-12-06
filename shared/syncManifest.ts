@@ -4,7 +4,7 @@
  */
 
 import type { Loader } from './mods.ts';
-import type { PackVersion, VersionChannel } from './packVersions.ts';
+import type { PackVersion, PackVersionMod, VersionChannel } from './packVersions.ts';
 import type { InstanceSettings } from './instance.ts';
 
 /**
@@ -38,7 +38,30 @@ export interface SyncFile {
   /** Mod name and version (to show in the window) */
   name: string;
   version: string;
+  /**
+   * Platform project and version of the mod (mods from Modrinth / CurseForge only). Workbench Sync writes the
+   * launcher's metadata with it (Prism's mods/.index), so the launcher knows the mod is installed and doesn't
+   * download it again as someone else's dependency. Older clients ignore it.
+   */
+  project?: SyncProject;
 }
+
+export interface SyncProject {
+  platform: 'modrinth' | 'curseforge';
+  /** Modrinth project ID, or the CurseForge project number */
+  id: string;
+  /** Modrinth version ID, or the CurseForge file number */
+  version: string;
+  /** Modrinth slug (empty on CurseForge) */
+  slug: string;
+}
+
+const syncProject = (m: PackVersionMod): SyncProject | undefined => {
+  if (m.own || !m.projectId || !m.versionId) return undefined;
+  if (m.modId.startsWith('cf-')) return { platform: 'curseforge', id: m.projectId, version: m.versionId.replace(/^cf-/, ''), slug: '' };
+  if (m.modId.startsWith('mr-')) return { platform: 'modrinth', id: m.projectId, version: m.versionId, slug: m.slug };
+  return undefined;
+};
 
 export interface SyncVersionInfo {
   id: string;
@@ -75,6 +98,7 @@ export function toSyncManifest(v: PackVersion, history: PackVersion[], fileUrl: 
     side: m.side,
     name: m.name,
     version: m.versionNumber,
+    ...(syncProject(m) ? { project: syncProject(m) } : {}),
   }));
   const extras: SyncFile[] = (v.files ?? []).map((f) => ({
     path: f.path,

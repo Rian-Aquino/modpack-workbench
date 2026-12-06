@@ -1,7 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
 import { env } from './env.ts';
-import { sqlite } from './db.ts';
+import { db } from './db.ts';
 
 /**
  * Social login providers. To enable one, set <NAME>_CLIENT_ID and <NAME>_CLIENT_SECRET
@@ -22,13 +22,21 @@ function socialProviders() {
 
 export const enabledSocial = Object.keys(socialProviders());
 
-const countUsers = () => (sqlite.prepare('select count(*) as n from user').get() as { n: number }).n;
+const countUsers = async () =>
+  Number(
+    (
+      await db
+        .selectFrom('user')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .executeTakeFirst()
+    )?.n ?? 0,
+  );
 
 export const auth = betterAuth({
   appName: 'Modpack Workbench',
   baseURL: env.baseUrl,
   secret: env.secret,
-  database: sqlite,
+  database: { db, type: 'sqlite' },
   trustedOrigins: [env.baseUrl],
   emailAndPassword: {
     enabled: true,
@@ -53,7 +61,7 @@ export const auth = betterAuth({
       create: {
         before: async (user) => {
           const email = user.email.toLowerCase();
-          const isAdmin = env.adminEmails.length ? env.adminEmails.includes(email) : countUsers() === 0;
+          const isAdmin = env.adminEmails.length ? env.adminEmails.includes(email) : (await countUsers()) === 0;
           return { data: { ...user, role: isAdmin ? 'admin' : 'user' } };
         },
       },
