@@ -23,9 +23,9 @@ export const MAX_PATH = 300;
 
 /**
  * Always outside the pack: Workbench Sync's own settings (each instance has its own link), backup and temporary
- * files, and the folders KubeJS generates by itself. Ending in "/" = the whole folder.
+ * files, Sodium's fingerprint of the computer, and the folders KubeJS generates by itself. Ending in "/" = the whole folder.
  */
-export const ALWAYS_IGNORED = ['config/workbench_sync.json', 'kubejs/exported/', 'kubejs/probe/', 'kubejs/.vscode/'];
+export const ALWAYS_IGNORED = ['config/workbench_sync.json', 'config/sodium-fingerprint.json', 'kubejs/exported/', 'kubejs/probe/', 'kubejs/.vscode/'];
 const IGNORED_EXT = /\.(bak|old|tmp|temp|lock|log)$|~$/i;
 
 const SHA512_RE = /^[0-9a-f]{128}$/;
