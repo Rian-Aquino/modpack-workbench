@@ -2,9 +2,9 @@ import JSZip from 'jszip';
 import type { JarMeta } from '../../shared/ownMods.ts';
 
 /**
- * ID, nome e versão de um mod, lidos de dentro do .jar: META-INF/neoforge.mods.toml ou mods.toml (NeoForge e
- * Forge), fabric.mod.json ou quilt.mod.json. O Workbench Sync faz a mesma leitura do lado da instância
- * (JarMeta.java). Nada aqui é obrigatório: um .jar sem metadados vira um mod próprio pelo nome do arquivo.
+ * ID, name and version of a mod, read from inside the .jar: META-INF/neoforge.mods.toml or mods.toml (NeoForge and
+ * Forge), fabric.mod.json or quilt.mod.json. Workbench Sync does the same reading on the instance side
+ * (JarMeta.java). Nothing here is required: a .jar without metadata becomes a custom mod named after the file.
  */
 export async function readJarMeta(data: Uint8Array): Promise<JarMeta | undefined> {
   let zip: JSZip;
@@ -44,7 +44,7 @@ export async function readJarMeta(data: Uint8Array): Promise<JarMeta | undefined
   return undefined;
 }
 
-/** modId, displayName e version da primeira seção [[mods]] (o bastante do TOML para isso). */
+/** modId, displayName and version of the first [[mods]] section (just enough TOML for that). */
 export function tomlFirstMod(toml: string) {
   const out = { id: '', name: '', version: '' };
   let inMods = false;

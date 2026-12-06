@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '../i18n';
 import {
   ActionIcon,
   Alert,
@@ -45,8 +47,6 @@ import {
 } from '@tabler/icons-react';
 import type { ModInfo, ModVersion, Pack } from '../lib/types';
 import {
-  BUMP_LABEL,
-  CHANNEL_LABEL,
   diffSize,
   deliverableFile,
   diffVersions,
@@ -75,14 +75,15 @@ import { DevModeSection } from './DevMode';
 import { PackFilesCard } from './PackFiles';
 import { InstanceSettingsCard } from './InstanceSettingsCard';
 import { gb, prelaunchCommand } from '../../shared/instance';
-import { isOwnModId, ownModProblems } from '../../shared/ownMods';
+import { isOwnModId, ownModsMissingLink } from '../../shared/ownMods';
 import { ActivityCard, EditorsCard } from './Editors';
 import { confirmAction, notifyError, notifyOk } from '../lib/notify';
 import { Empty, LoadingRows, SectionTitle, timeAgo } from './ui';
 
 const CHANNEL_COLOR: Record<VersionChannel, string> = { stable: 'grass', test: 'yellow' };
+const channelLabel = (c: VersionChannel) => i18n.t(`packVersions.channel.${c}`);
 
-/** Aba "Versões" do pack: rascunho x última versão, publicar, histórico e como usar no launcher. */
+/** The pack's "Versions" tab: draft vs latest version, publishing, history and how to use it in the launcher. */
 export function PackVersions({
   pack,
   mods,
@@ -93,11 +94,12 @@ export function PackVersions({
   pack: Pack;
   mods: Map<string, ModInfo>;
   resolved: Map<string, ModVersion | null>;
-  /** mods com versões ainda carregando */
+  /** mods whose versions are still loading */
   pending: number;
-  /** problemas (não ignorados) na verificação */
+  /** problems (not dismissed) found by the check */
   errors: number;
 }) {
+  const { t } = useTranslation();
   const { versions, error } = usePackVersions(pack.id);
   const [publishing, setPublishing] = useState(false);
   const latest = versions?.[0];
@@ -138,17 +140,17 @@ export function PackVersions({
           <Card p="md">
             <Group justify="space-between" align="flex-start" wrap="nowrap" mb="sm">
               <Box>
-                <Text fw={700}>Rascunho atual</Text>
+                <Text fw={700}>{t('packVersions.draft.title')}</Text>
                 <Text size="sm" c="dimmed">
                   {!latest
-                    ? 'Nada publicado ainda. Publique a primeira versão para o launcher poder instalar o pack.'
+                    ? t('packVersions.draft.nothingPublished')
                     : changes
-                      ? `${changes} mudança${changes > 1 ? 's' : ''} desde a ${latest.number}`
-                      : `Igual à ${latest.number} — nada novo para publicar.`}
+                      ? t('packVersions.draft.changes', { count: changes, number: latest.number })
+                      : t('packVersions.draft.same', { number: latest.number })}
                 </Text>
               </Box>
               <Button leftSection={<IconRocket size={16} />} onClick={() => setPublishing(true)} disabled={!pack.modIds.length && !pack.ownMods?.length} style={{ flexShrink: 0 }}>
-                Publicar versão
+                {t('packVersions.draft.publish')}
               </Button>
             </Group>
             {latest && changes > 0 && <DiffList diff={draftDiff} />}
@@ -158,10 +160,10 @@ export function PackVersions({
           <InstanceSettingsCard pack={pack} />
 
           <Box>
-            <SectionTitle icon={<IconHistory size={14} />}>Histórico</SectionTitle>
+            <SectionTitle icon={<IconHistory size={14} />}>{t('packVersions.history.title')}</SectionTitle>
             {!versions.length ? (
-              <Empty icon={<IconHistory size={26} />} title="Nenhuma versão publicada">
-                Cada versão é um retrato fixo do pack: os mods, as versões exatas e o loader. Quem instalou pelo link recebe a nova versão na próxima vez que abrir o jogo.
+              <Empty icon={<IconHistory size={26} />} title={t('packVersions.history.emptyTitle')}>
+                {t('packVersions.history.empty')}
               </Empty>
             ) : (
               <Stack gap="sm">
@@ -198,7 +200,7 @@ export function PackVersions({
   );
 }
 
-// ---------------------------------------------------------------- lista de mudanças
+// ---------------------------------------------------------------- list of changes
 
 function DiffLine({ icon, color, children }: { icon: ReactNode; color: string; children: ReactNode }) {
   return (
@@ -213,8 +215,9 @@ function DiffLine({ icon, color, children }: { icon: ReactNode; color: string; c
 
 const Arrow = () => <IconArrowRight size={12} style={{ verticalAlign: 'middle', margin: '0 4px', opacity: 0.6 }} />;
 
-/** Mudanças entre duas versões, em linguagem de gente. */
+/** Changes between two versions, in plain words. */
 function DiffList({ diff, limit = 12 }: { diff: VersionDiff; limit?: number }) {
+  const { t } = useTranslation();
   const [all, setAll] = useState(false);
   const lines: ReactNode[] = [];
   if (diff.mc)
@@ -228,7 +231,7 @@ function DiffList({ diff, limit = 12 }: { diff: VersionDiff; limit?: number }) {
   if (diff.loader)
     lines.push(
       <DiffLine key="loader" icon={<IconArrowUp size={12} />} color="violet">
-        Loader {loaderLabel(diff.loader[0])}
+        {t('packVersions.diff.loader')} {loaderLabel(diff.loader[0])}
         <Arrow />
         {loaderLabel(diff.loader[1])}
       </DiffLine>,
@@ -236,7 +239,7 @@ function DiffList({ diff, limit = 12 }: { diff: VersionDiff; limit?: number }) {
   if (diff.loaderVersion)
     lines.push(
       <DiffLine key="lv" icon={<IconArrowUp size={12} />} color="violet">
-        Versão do loader {diff.loaderVersion[0] || '—'}
+        {t('packVersions.diff.loaderVersion')} {diff.loaderVersion[0] || '—'}
         <Arrow />
         {diff.loaderVersion[1] || '—'}
       </DiffLine>,
@@ -274,29 +277,29 @@ function DiffList({ diff, limit = 12 }: { diff: VersionDiff; limit?: number }) {
     if ((a.memoryMb ?? 0) !== (b.memoryMb ?? 0) || (a.minMemoryMb ?? 0) !== (b.minMemoryMb ?? 0))
       lines.push(
         <DiffLine key="mem" icon={<IconArrowUp size={12} />} color="violet">
-          Memória recomendada {gb(a.memoryMb)}
-          {a.minMemoryMb ? ` (mín. ${gb(a.minMemoryMb)})` : ''}
+          {t('packVersions.diff.memory')} {gb(a.memoryMb)}
+          {a.minMemoryMb ? t('packVersions.diff.min', { value: gb(a.minMemoryMb) }) : ''}
           <Arrow />
           {gb(b.memoryMb)}
-          {b.minMemoryMb ? ` (mín. ${gb(b.minMemoryMb)})` : ''}
+          {b.minMemoryMb ? t('packVersions.diff.min', { value: gb(b.minMemoryMb) }) : ''}
         </DiffLine>,
       );
     if ((a.javaArgs ?? '') !== (b.javaArgs ?? ''))
       lines.push(
         <DiffLine key="args" icon={<IconArrowUp size={12} />} color="violet">
-          Argumentos Java{' '}
+          {t('packVersions.diff.javaArgs')}{' '}
           <Text span size="xs" c="dimmed" ff="monospace">
-            {b.javaArgs || 'nenhum'}
+            {b.javaArgs || t('packVersions.diff.none')}
           </Text>
         </DiffLine>,
       );
   }
   const f = diff.files;
   if (f) {
-    const fileLine = (key: string, color: string, icon: ReactNode, path: string, label: string) =>
+    const fileLine = (key: string, color: string, icon: ReactNode, path: string, label: string, gone = false) =>
       lines.push(
         <DiffLine key={key} icon={icon} color={color}>
-          <Text span size="sm" ff="monospace" td={label === 'sai do pack' ? 'line-through' : undefined} c={label === 'sai do pack' ? 'dimmed' : undefined}>
+          <Text span size="sm" ff="monospace" td={gone ? 'line-through' : undefined} c={gone ? 'dimmed' : undefined}>
             {path}
           </Text>{' '}
           <Text span size="xs" c="dimmed">
@@ -304,9 +307,9 @@ function DiffList({ diff, limit = 12 }: { diff: VersionDiff; limit?: number }) {
           </Text>
         </DiffLine>,
       );
-    for (const p of f.added) fileLine(`f+${p}`, 'grass', <IconFileText size={12} />, p, 'config novo');
-    for (const p of f.changed) fileLine(`f^${p}`, 'blue', <IconFileText size={12} />, p, 'config mudou');
-    for (const p of f.removed) fileLine(`f-${p}`, 'red', <IconFileText size={12} />, p, 'sai do pack');
+    for (const p of f.added) fileLine(`f+${p}`, 'grass', <IconFileText size={12} />, p, t('packVersions.diff.newConfig'));
+    for (const p of f.changed) fileLine(`f^${p}`, 'blue', <IconFileText size={12} />, p, t('packVersions.diff.changedConfig'));
+    for (const p of f.removed) fileLine(`f-${p}`, 'red', <IconFileText size={12} />, p, t('packVersions.diff.removedConfig'), true);
   }
   if (!lines.length) return null;
   return (
@@ -314,7 +317,7 @@ function DiffList({ diff, limit = 12 }: { diff: VersionDiff; limit?: number }) {
       {all ? lines : lines.slice(0, limit)}
       {lines.length > limit && (
         <Anchor component="button" type="button" size="xs" ta="left" onClick={() => setAll(!all)}>
-          {all ? 'Mostrar menos' : `Mostrar mais ${lines.length - limit}`}
+          {all ? t('packVersions.diff.showLess') : t('packVersions.diff.showMore', { count: lines.length - limit })}
         </Anchor>
       )}
     </Stack>
@@ -322,6 +325,7 @@ function DiffList({ diff, limit = 12 }: { diff: VersionDiff; limit?: number }) {
 }
 
 function DiffSummary({ diff }: { diff: VersionDiff }) {
+  const { t } = useTranslation();
   const parts: ReactNode[] = [];
   if (diff.added.length)
     parts.push(
@@ -345,7 +349,7 @@ function DiffSummary({ diff }: { diff: VersionDiff }) {
   if (files)
     parts.push(
       <Text key="f" span c="gray.5">
-        {files} config{files > 1 ? 's' : ''}
+        {t('packVersions.diff.configs', { count: files })}
       </Text>,
     );
   if (diff.mc || diff.loader || diff.loaderVersion || diff.instance)
@@ -362,35 +366,36 @@ function DiffSummary({ diff }: { diff: VersionDiff }) {
   );
 }
 
-// ---------------------------------------------------------------- uma versão no histórico
+// ---------------------------------------------------------------- one version in the history
 
 function VersionCard({ pack, version: v, prev, isLatest }: { pack: Pack; version: PackVersion; prev: PackVersion | null; isLatest: boolean }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(isLatest);
   const diff = useMemo(() => diffVersions(prev, v), [prev, v]);
 
   const restore = () =>
     confirmAction({
-      title: `Restaurar a ${v.number}?`,
-      message: 'O rascunho do pack volta a ter exatamente os mods, as versões e o loader desta versão (as versões dos mods ficam fixadas). As versões publicadas não mudam.',
-      confirmLabel: 'Restaurar',
+      title: t('packVersions.card.restoreTitle', { number: v.number }),
+      message: t('packVersions.card.restoreMsg'),
+      confirmLabel: t('packVersions.card.restore'),
       onConfirm: () =>
         restoreVersion(pack.id, v.id).then(
-          () => notifyOk(`O rascunho agora é igual à ${v.number}.`, 'Restaurado'),
+          () => notifyOk(t('packVersions.card.restored', { number: v.number }), t('packVersions.card.restoredTitle')),
           (e) => notifyError((e as Error).message),
         ),
     });
   const promote = () =>
     confirmAction({
-      title: `Marcar a ${v.number} como estável?`,
-      message: 'Ela passa a ser entregue também no canal Estável (para os jogadores), se for a estável mais recente.',
-      confirmLabel: 'Marcar como estável',
+      title: t('packVersions.card.promoteTitle', { number: v.number }),
+      message: t('packVersions.card.promoteMsg'),
+      confirmLabel: t('packVersions.card.promote'),
       onConfirm: () =>
         promoteVersion(pack.id, v.id).then(
-          () => notifyOk(`${v.number} agora é estável.`),
+          () => notifyOk(t('packVersions.card.promoted', { number: v.number })),
           (e) => notifyError((e as Error).message),
         ),
     });
-  const copyLink = () => navigator.clipboard.writeText(manifestUrl(pack, v.id)).then(() => notifyOk('Link desta versão copiado.'));
+  const copyLink = () => navigator.clipboard.writeText(manifestUrl(pack, v.id)).then(() => notifyOk(t('packVersions.card.linkCopied')));
 
   return (
     <Paper withBorder p="md">
@@ -401,36 +406,36 @@ function VersionCard({ pack, version: v, prev, isLatest }: { pack: Pack; version
               {v.number}
             </Text>
             <Badge variant="light" color={CHANNEL_COLOR[v.channel]} size="sm">
-              {CHANNEL_LABEL[v.channel]}
+              {channelLabel(v.channel)}
             </Badge>
             {isLatest && (
               <Badge variant="outline" color="gray" size="sm">
-                mais recente
+                {t('packVersions.card.latest')}
               </Badge>
             )}
           </Group>
           <Text size="xs" c="dimmed">
-            {timeAgo(v.createdAt)} · Minecraft {v.mcVersion} · {loaderLabel(v.loader)} {v.loaderVersion} · {v.mods.length} mods
-            {v.files?.length ? ` · ${v.files.length} config${v.files.length > 1 ? 's' : ''}` : ''}
+            {t('packVersions.card.meta', { when: timeAgo(v.createdAt), mc: v.mcVersion, loader: loaderLabel(v.loader), loaderVersion: v.loaderVersion, mods: v.mods.length })}
+            {v.files?.length ? ` · ${t('packVersions.diff.configs', { count: v.files.length })}` : ''}
           </Text>
         </Box>
         <Menu position="bottom-end" width={240}>
           <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" aria-label="Ações da versão">
+            <ActionIcon variant="subtle" color="gray" aria-label={t('packVersions.card.actions')}>
               <IconDots size={18} />
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Item leftSection={<IconLink size={16} />} onClick={copyLink}>
-              Copiar link desta versão
+              {t('packVersions.card.copyLink')}
             </Menu.Item>
             {v.channel === 'test' && (
               <Menu.Item leftSection={<IconStar size={16} />} onClick={promote}>
-                Marcar como estável
+                {t('packVersions.card.promote')}
               </Menu.Item>
             )}
             <Menu.Item leftSection={<IconArrowBackUp size={16} />} onClick={restore}>
-              Restaurar como rascunho
+              {t('packVersions.card.restoreAsDraft')}
             </Menu.Item>
           </Menu.Dropdown>
         </Menu>
@@ -447,12 +452,12 @@ function VersionCard({ pack, version: v, prev, isLatest }: { pack: Pack; version
           <DiffSummary diff={diff} />
         ) : (
           <Text size="xs" c="dimmed">
-            Primeira versão
+            {t('packVersions.card.first')}
           </Text>
         )}
         {prev && diffSize(diff) > 0 && (
           <Anchor component="button" type="button" size="xs" onClick={() => setOpen(!open)}>
-            {open ? 'Esconder mudanças' : 'Ver mudanças'}
+            {open ? t('packVersions.card.hideChanges') : t('packVersions.card.showChanges')}
           </Anchor>
         )}
       </Group>
@@ -465,7 +470,7 @@ function VersionCard({ pack, version: v, prev, isLatest }: { pack: Pack; version
   );
 }
 
-// ---------------------------------------------------------------- publicar
+// ---------------------------------------------------------------- publish
 
 function PublishModal({
   opened,
@@ -490,6 +495,7 @@ function PublishModal({
   pending: number;
   errors: number;
 }) {
+  const { t } = useTranslation();
   const latest = versions[0];
   const [bump, setBump] = useState<Bump>('patch');
   const [number, setNumber] = useState('');
@@ -497,7 +503,7 @@ function PublishModal({
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // ao abrir, sugere o tipo de mudança e o número
+  // on open, suggest the kind of change and the number
   const [lastOpen, setLastOpen] = useState(false);
   if (opened !== lastOpen) {
     setLastOpen(opened);
@@ -512,15 +518,14 @@ function PublishModal({
   const missing = pack.modIds.filter((id) => !deliverableFile(resolved.get(id)?.file)).map((id) => mods.get(id)?.name ?? id);
   const n = number.trim();
   const duplicate = versions.some((v) => v.number === n);
+  const noLink = ownModsMissingLink(pack.ownMods ?? []);
   const blockers = [
-    ...(pending ? [`Ainda carregando as versões de ${pending} mod(s) — espere terminar.`] : []),
-    ...(!pack.loaderVersion.trim() ? ['Falta a versão do loader (campo "Versão do loader", no topo). O launcher precisa dela.'] : []),
+    ...(pending ? [t('packVersions.publish.waitPending', { count: pending })] : []),
+    ...(!pack.loaderVersion.trim() ? [t('packVersions.publish.noLoaderVersion')] : []),
     ...(missing.length && !pending
-      ? [`Sem versão para baixar: ${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ` e mais ${missing.length - 6}` : ''}. Troque a versão do mod ou tire-o do pack.`]
+      ? [t('packVersions.publish.noFile', { list: missing.slice(0, 6).join(', ') + (missing.length > 6 ? t('packVersions.publish.andMore', { count: missing.length - 6 }) : '') })]
       : []),
-    ...(ownModProblems(pack.ownMods ?? []).length
-      ? [`Mod próprio sem link: ${ownModProblems(pack.ownMods).join(', ')}. Cole o link no cartão “Mods próprios” (na Lista) ou troque o jeito de entregar.`]
-      : []),
+    ...(noLink.length ? [t('packVersions.publish.missingLink', { list: noLink.join(', ') })] : []),
   ];
   const canPublish = !blockers.length && !!n && n.length <= MAX_NUMBER && !duplicate && !busy;
 
@@ -529,22 +534,22 @@ function PublishModal({
     try {
       const versionsMap = Object.fromEntries(draft.mods.filter((m) => m.versionId && !isOwnModId(m.modId)).map((m) => [m.modId, m.versionId]));
       const v = await publishVersion(pack.id, { number: n, channel, notes: notes.trim(), versions: versionsMap });
-      notifyOk(`Quem usa o link do canal ${CHANNEL_LABEL[channel]} recebe a ${v.number} na próxima abertura do jogo.`, `Versão ${v.number} publicada`);
+      notifyOk(t('packVersions.publish.published', { channel: channelLabel(channel), number: v.number }), t('packVersions.publish.publishedTitle', { number: v.number }));
       onClose();
     } catch (e) {
-      notifyError((e as Error).message, 'Não foi possível publicar');
+      notifyError((e as Error).message, t('packVersions.publish.failed'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} title={<Text fw={700}>Publicar versão</Text>} size="lg">
+    <Modal opened={opened} onClose={onClose} title={<Text fw={700}>{t('packVersions.publish.title')}</Text>} size="lg">
       <Stack gap="md">
         {latest && (
           <Box>
             <Text size="sm" fw={500} mb={6}>
-              Tipo de mudança
+              {t('packVersions.publish.bump')}
             </Text>
             <SegmentedControl
               fullWidth
@@ -554,42 +559,42 @@ function PublishModal({
                 const s = suggestNumber(latest.number, b as Bump);
                 if (s) setNumber(s);
               }}
-              data={(['patch', 'minor', 'major'] as Bump[]).map((b) => ({ value: b, label: BUMP_LABEL[b] }))}
+              data={(['patch', 'minor', 'major'] as Bump[]).map((b) => ({ value: b, label: t(`packVersions.bump.${b}`) }))}
             />
           </Box>
         )}
         <Group grow align="flex-start">
           <TextInput
-            label="Número da versão"
-            description={latest ? `Anterior: ${latest.number}` : 'A primeira costuma ser 1.0.0'}
+            label={t('packVersions.publish.number')}
+            description={latest ? t('packVersions.publish.previous', { number: latest.number }) : t('packVersions.publish.firstHint')}
             value={number}
             onChange={(e) => setNumber(e.currentTarget.value)}
             maxLength={MAX_NUMBER}
-            error={duplicate ? 'Já existe uma versão com esse número' : undefined}
+            error={duplicate ? t('packVersions.publish.duplicate') : undefined}
             data-autofocus
           />
           <Box>
             <Text size="sm" fw={500}>
-              Canal
+              {t('packVersions.publish.channel')}
             </Text>
             <Text size="xs" c="dimmed" mb={6}>
-              {channel === 'stable' ? 'Vai para todos (jogadores e testadores).' : 'Só para quem usa o link de teste.'}
+              {channel === 'stable' ? t('packVersions.publish.stableHint') : t('packVersions.publish.testHint')}
             </Text>
             <SegmentedControl
               fullWidth
               value={channel}
               onChange={(c) => setChannel(c as VersionChannel)}
               data={[
-                { value: 'stable', label: 'Estável' },
-                { value: 'test', label: 'Teste' },
+                { value: 'stable', label: channelLabel('stable') },
+                { value: 'test', label: channelLabel('test') },
               ]}
             />
           </Box>
         </Group>
         <Textarea
-          label="Notas"
-          description="Opcional. A lista de mods que mudaram é gerada sozinha."
-          placeholder="Ex.: nova dimensão com o Twilight Forest; corrigido crash ao abrir o mapa."
+          label={t('packVersions.publish.notes')}
+          description={t('packVersions.publish.notesHint')}
+          placeholder={t('packVersions.publish.notesPlaceholder')}
           autosize
           minRows={3}
           maxRows={8}
@@ -601,26 +606,26 @@ function PublishModal({
         <Paper withBorder p="sm" bg="dark.7">
           <Text size="sm" fw={600} mb={6}>
             {latest
-              ? `O que muda desde a ${latest.number}`
-              : `Primeira versão · ${draft.mods.length} mods${draft.files.length ? ` · ${draft.files.length} config${draft.files.length > 1 ? 's' : ''}` : ''}`}
+              ? t('packVersions.publish.whatChanges', { number: latest.number })
+              : t('packVersions.publish.firstSummary', { mods: draft.mods.length }) + (draft.files.length ? ` · ${t('packVersions.diff.configs', { count: draft.files.length })}` : '')}
           </Text>
           {latest ? (
             diffSize(diff) ? (
               <DiffList diff={diff} limit={8} />
             ) : (
               <Text size="sm" c="dimmed">
-                Nada mudou nos mods ou no loader. Dá para publicar mesmo assim (ex.: só notas novas).
+                {t('packVersions.publish.nothingChanged')}
               </Text>
             )
           ) : (
             <Text size="sm" c="dimmed">
-              Minecraft {pack.mcVersion} · {loaderLabel(pack.loader)} {pack.loaderVersion || '(sem versão)'}
+              Minecraft {pack.mcVersion} · {loaderLabel(pack.loader)} {pack.loaderVersion || t('packVersions.publish.noVersion')}
             </Text>
           )}
         </Paper>
 
         {blockers.length > 0 && (
-          <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title="Antes de publicar">
+          <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title={t('packVersions.publish.blockersTitle')}>
             <List size="sm" spacing={4}>
               {blockers.map((b) => (
                 <List.Item key={b}>{b}</List.Item>
@@ -630,16 +635,16 @@ function PublishModal({
         )}
         {!blockers.length && errors > 0 && (
           <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />}>
-            A verificação encontrou {errors} problema{errors > 1 ? 's' : ''} no pack. Dá para publicar mesmo assim — talvez como versão de Teste.
+            {t('packVersions.publish.problems', { count: errors })}
           </Alert>
         )}
 
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancelar
+            {t('common.cancel')}
           </Button>
           <Button leftSection={<IconRocket size={16} />} onClick={submit} disabled={!canPublish} loading={busy}>
-            Publicar {n || 'versão'}
+            {n ? t('packVersions.publish.submit', { number: n }) : t('packVersions.publish.submitEmpty')}
           </Button>
         </Group>
       </Stack>
@@ -647,9 +652,10 @@ function PublishModal({
   );
 }
 
-// ---------------------------------------------------------------- usar no launcher
+// ---------------------------------------------------------------- use in the launcher
 
 function CopyField({ value, label }: { value: string; label?: string }) {
+  const { t } = useTranslation();
   return (
     <Group gap={6} wrap="nowrap" align="flex-start">
       <Code block style={{ flex: 1, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }} aria-label={label}>
@@ -657,8 +663,8 @@ function CopyField({ value, label }: { value: string; label?: string }) {
       </Code>
       <CopyButton value={value}>
         {({ copied, copy }) => (
-          <Tooltip label={copied ? 'Copiado' : 'Copiar'}>
-            <ActionIcon variant={copied ? 'light' : 'default'} color={copied ? 'grass' : undefined} onClick={copy} size="lg" aria-label="Copiar">
+          <Tooltip label={copied ? t('common.copied') : t('common.copy')}>
+            <ActionIcon variant={copied ? 'light' : 'default'} color={copied ? 'grass' : undefined} onClick={copy} size="lg" aria-label={t('common.copy')}>
               {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
             </ActionIcon>
           </Tooltip>
@@ -669,13 +675,14 @@ function CopyField({ value, label }: { value: string; label?: string }) {
 }
 
 function LauncherCard({ pack, versions }: { pack: Pack; versions: PackVersion[] }) {
+  const { t } = useTranslation();
   const [channel, setChannel] = useState<VersionChannel>('test');
   const [how, setHow] = useState<string | null>('prism');
   const url = manifestUrl(pack, channel);
   const current = channel === 'stable' ? versions.find((v) => v.channel === 'stable') : versions[0];
   const mc = current?.mcVersion ?? pack.mcVersion;
   const loader = current?.loader ?? pack.loader;
-  // a versão publicada não guarda se o autor do CurseForge permite download por outros apps: pergunta agora
+  // the published version doesn't record whether the CurseForge author allows downloads by other apps: ask now
   const cfFiles = useVersionsById(current?.mods.filter((m) => m.modId.startsWith('cf-')).map((m) => m.versionId) ?? []);
   const manual =
     current?.mods.filter((m) => {
@@ -685,23 +692,22 @@ function LauncherCard({ pack, versions }: { pack: Pack; versions: PackVersion[] 
 
   const regenerate = () =>
     confirmAction({
-      title: 'Gerar um novo link?',
-      message: 'O link atual para de funcionar: quem instalou por ele deixa de receber atualizações até trocar pelo novo. Use se o link vazou para quem não devia.',
-      confirmLabel: 'Gerar novo link',
+      title: t('packVersions.launcher.regenerateTitle'),
+      message: t('packVersions.launcher.regenerateMsg'),
+      confirmLabel: t('packVersions.launcher.regenerate'),
       danger: true,
       onConfirm: () =>
         regenerateShareToken(pack.id).then(
-          () => notifyOk('Novo link gerado.'),
+          () => notifyOk(t('packVersions.launcher.regenerated')),
           (e) => notifyError((e as Error).message),
         ),
     });
 
   return (
     <Card p="md">
-      <SectionTitle icon={<IconLink size={14} />}>Usar no launcher</SectionTitle>
+      <SectionTitle icon={<IconLink size={14} />}>{t('packVersions.launcher.title')}</SectionTitle>
       <Text size="sm" c="dimmed" mb="md">
-        O <b>Workbench Sync</b> deixa a instância igual à versão publicada: ele confere o pack e, se houver versão nova, pergunta se você quer atualizar. O link é secreto: quem tiver ele instala o
-        pack.
+        <Trans i18nKey="packVersions.launcher.intro" components={{ b: <b /> }} />
       </Text>
 
       <SegmentedControl
@@ -710,135 +716,131 @@ function LauncherCard({ pack, versions }: { pack: Pack; versions: PackVersion[] 
         value={channel}
         onChange={(c) => setChannel(c as VersionChannel)}
         data={[
-          { value: 'test', label: 'Teste (você e testadores)' },
-          { value: 'stable', label: 'Estável (jogadores)' },
+          { value: 'test', label: t('packVersions.launcher.channelTest') },
+          { value: 'stable', label: t('packVersions.launcher.channelStable') },
         ]}
       />
       <Text size="xs" c="dimmed" mb="sm">
-        {channel === 'test' ? 'Recebe toda versão nova, de teste ou estável.' : 'Recebe só versões marcadas como estáveis.'} {current ? `Agora entrega a ${current.number}.` : ''}
+        {channel === 'test' ? t('packVersions.launcher.testHint') : t('packVersions.launcher.stableHint')} {current ? t('packVersions.launcher.nowDelivers', { number: current.number }) : ''}
       </Text>
       {manual.length > 0 && (
         <Alert color="blue" variant="light" p="xs" mb="sm" icon={<IconDownload size={16} />}>
           <Text size="xs">
-            {manual
-              .slice(0, 5)
-              .map((m) => m.name)
-              .join(', ')}
-            {manual.length > 5 ? ` e mais ${manual.length - 5}` : ''} {manual.length === 1 ? 'é do CurseForge e o autor não permite' : 'são do CurseForge e os autores não permitem'} download por
-            outros apps. Na hora de atualizar, o Workbench Sync abre a página de cada um; o jogador clica em baixar e o mod pega o arquivo da pasta Downloads sozinho.
+            {t('packVersions.launcher.manual', {
+              count: manual.length,
+              list:
+                manual
+                  .slice(0, 5)
+                  .map((m) => m.name)
+                  .join(', ') + (manual.length > 5 ? t('packVersions.publish.andMore', { count: manual.length - 5 }) : ''),
+            })}
           </Text>
         </Alert>
       )}
       {!current && (
         <Alert color="gray" variant="light" p="xs" mb="sm">
-          <Text size="xs">Ainda não há versão {channel === 'stable' ? 'estável ' : ''}publicada — o kit e o link passam a funcionar na primeira.</Text>
+          <Text size="xs">{channel === 'stable' ? t('packVersions.launcher.noStable') : t('packVersions.launcher.noVersion')}</Text>
         </Alert>
       )}
 
       <Tabs value={how} onChange={setHow} mt="md" variant="outline">
         <Tabs.List grow>
-          <Tabs.Tab value="prism">Prism</Tabs.Tab>
-          <Tabs.Tab value="existing">Instância que já existe</Tabs.Tab>
-          <Tabs.Tab value="mod">Outros launchers</Tabs.Tab>
+          <Tabs.Tab value="prism">{t('packVersions.launcher.tabPrism')}</Tabs.Tab>
+          <Tabs.Tab value="existing">{t('packVersions.launcher.tabExisting')}</Tabs.Tab>
+          <Tabs.Tab value="mod">{t('packVersions.launcher.tabOther')}</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="prism" pt="sm">
           <List type="ordered" size="sm" spacing={8}>
             <List.Item>
-              Baixe a instância pronta.
+              {t('packVersions.launcher.prism.step1')}
               <Box mt={6}>
                 <Button component="a" href={prismUrl(pack, channel)} download size="xs" leftSection={<IconDownload size={14} />} disabled={!current}>
-                  Baixar instância para o Prism ({channel === 'stable' ? 'Estável' : 'Teste'})
+                  {t('packVersions.launcher.prism.download', { channel: channelLabel(channel) })}
                 </Button>
               </Box>
             </List.Item>
             <List.Item>
-              No Prism: <b>Adicionar instância → Importar</b> e escolha o zip. Ela já vem com Minecraft {mc}, {loaderLabel(loader)} {current?.loaderVersion ?? pack.loaderVersion}
-              {current?.instance?.memoryMb ? `, ${gb(current.instance.memoryMb)} de memória` : ''} e o Workbench Sync ligado.
+              <Trans
+                i18nKey="packVersions.launcher.prism.step2"
+                values={{
+                  mc,
+                  loader: loaderLabel(loader),
+                  loaderVersion: current?.loaderVersion ?? pack.loaderVersion,
+                  memory: current?.instance?.memoryMb ? t('packVersions.launcher.prism.memory', { value: gb(current.instance.memoryMb) }) : '',
+                }}
+                components={{ b: <b /> }}
+              />
             </List.Item>
-            <List.Item>Clique em Jogar. Antes de o jogo abrir, o Workbench Sync baixa o pack; depois, só quando houver versão nova. O jogo já abre atualizado, sem precisar reabrir.</List.Item>
+            <List.Item>{t('packVersions.launcher.prism.step3')}</List.Item>
           </List>
           <Text size="xs" c="dimmed" mt="sm">
-            Funciona também no MultiMC. O Workbench Sync roda como comando de pré-lançamento (fora da pasta <Code>mods</Code>), então serve para qualquer loader.
+            <Trans i18nKey="packVersions.launcher.prism.note" components={{ code: <Code /> }} />
           </Text>
         </Tabs.Panel>
 
         <Tabs.Panel value="existing" pt="sm">
           <List type="ordered" size="sm" spacing={8}>
             <List.Item>
-              Baixe o{' '}
-              <Anchor href={syncJarUrl} size="sm" download>
-                workbench-sync.jar
-              </Anchor>{' '}
-              e coloque na pasta <Code>minecraft</Code> da instância (a que tem <Code>mods</Code> e <Code>config</Code>), não dentro de <Code>mods</Code>. Mantenha o nome do arquivo.
+              <Trans i18nKey="packVersions.launcher.existing.step1" components={{ link: <Anchor href={syncJarUrl} size="sm" download />, code: <Code /> }} />
             </List.Item>
             <List.Item>
-              No Prism: <b>Editar instância → Configurações → Comandos personalizados</b>. Marque a caixa e cole em <b>Comando de pré-lançamento</b>:
+              <Trans i18nKey="packVersions.launcher.existing.step2" components={{ b: <b /> }} />
               <Box mt={6}>
-                <CopyField value={prelaunchCommand(url)} label="Comando de pré-lançamento" />
+                <CopyField value={prelaunchCommand(url)} label={t('packVersions.launcher.existing.commandLabel')} />
               </Box>
             </List.Item>
-            <List.Item>
-              Clique em Jogar. Os mods que já são do pack são reconhecidos e não são baixados de novo; o que não é do pack fica como está. Confira se a instância está no Minecraft {mc} com{' '}
-              {loaderLabel(loader)}.
-            </List.Item>
+            <List.Item>{t('packVersions.launcher.existing.step3', { mc, loader: loaderLabel(loader) })}</List.Item>
           </List>
         </Tabs.Panel>
 
         <Tabs.Panel value="mod" pt="sm">
           {loader !== 'neoforge' && (
             <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} mb="sm">
-              Como mod, o Workbench Sync só roda no NeoForge. Para {loaderLabel(loader)}, use o Prism ou o MultiMC.
+              {t('packVersions.launcher.mod.onlyNeoforge', { loader: loaderLabel(loader) })}
             </Alert>
           )}
           <Text size="xs" c="dimmed" mb="xs">
-            Para launchers sem comando de pré-lançamento (app do CurseForge, launcher oficial): o Workbench Sync vai como mod e confere o pack com o jogo já abrindo. Quando há versão nova, o jogo
-            fecha para trocar os arquivos e você abre de novo.
+            {t('packVersions.launcher.mod.intro')}
           </Text>
           <List type="ordered" size="sm" spacing={8}>
             <List.Item>
-              Crie a instância no launcher com <b>Minecraft {mc}</b> e{' '}
-              <b>
-                {loaderLabel(loader)} {current?.loaderVersion ?? pack.loaderVersion}
-              </b>
-              .
+              <Trans i18nKey="packVersions.launcher.mod.step1" values={{ mc, loader: loaderLabel(loader), loaderVersion: current?.loaderVersion ?? pack.loaderVersion }} components={{ b: <b /> }} />
             </List.Item>
             <List.Item>
-              Baixe o kit e extraia na pasta <Code>minecraft</Code> da instância (onde ficam <Code>mods</Code> e <Code>config</Code>). Ele traz o mod e a configuração já com o link deste canal.
+              <Trans i18nKey="packVersions.launcher.mod.step2" components={{ code: <Code /> }} />
               <Box mt={6}>
                 <Button component="a" href={kitUrl(pack, channel)} download size="xs" variant="light" leftSection={<IconDownload size={14} />} disabled={!current}>
-                  Baixar kit ({channel === 'stable' ? 'Estável' : 'Teste'})
+                  {t('packVersions.launcher.mod.download', { channel: channelLabel(channel) })}
                 </Button>
               </Box>
             </List.Item>
-            <List.Item>Abra o jogo. Na primeira vez o Workbench Sync baixa os mods do pack e pede para abrir de novo; depois, só quando houver versão nova.</List.Item>
+            <List.Item>{t('packVersions.launcher.mod.step3')}</List.Item>
           </List>
           <Text size="xs" c="dimmed" mt="sm" mb={6}>
-            Ou ponha só o{' '}
-            <Anchor href={syncJarUrl} size="xs" download>
-              .jar do Workbench Sync
-            </Anchor>{' '}
-            na pasta <Code>mods</Code>: na primeira vez que o jogo abre, ele pede o link.
+            <Trans i18nKey="packVersions.launcher.mod.jarOnly" components={{ link: <Anchor href={syncJarUrl} size="xs" download />, code: <Code /> }} />
           </Text>
-          <CopyField value={url} label="Link do pack" />
+          <CopyField value={url} label={t('packVersions.launcher.mod.linkLabel')} />
         </Tabs.Panel>
       </Tabs>
 
       <Group gap={6} mt="lg" mb={4}>
         <IconServer size={16} />
         <Text size="sm" fw={600}>
-          No servidor
+          {t('packVersions.launcher.server')}
         </Text>
       </Group>
       <Text size="xs" c="dimmed">
-        Com o kit (como mod), o servidor só avisa no log quando há versão nova (por enquanto ele não se atualiza sozinho).
+        {t('packVersions.launcher.serverHint')}
       </Text>
 
       <DevModeSection pack={pack} />
 
-      <Button variant="subtle" color="red" size="compact-sm" mt="lg" leftSection={<IconRefresh size={14} />} onClick={regenerate}>
-        Gerar novo link
-      </Button>
+      {pack.role === 'owner' && (
+        <Button variant="subtle" color="red" size="compact-sm" mt="lg" leftSection={<IconRefresh size={14} />} onClick={regenerate}>
+          {t('packVersions.launcher.regenerate')}
+        </Button>
+      )}
     </Card>
   );
 }

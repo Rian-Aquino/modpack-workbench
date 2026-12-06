@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Badge, Group, Loader as Spinner, Select, Text } from '@mantine/core';
 import { api } from '../lib/api';
 import type { Loader, LoaderVersions } from '../lib/types';
 import { loaderLabel } from '../lib/packCheck';
 
-// lista por loader + MC, guardada enquanto a página estiver aberta
+// list per loader + MC, kept while the page is open
 const cache = new Map<string, Promise<LoaderVersions>>();
 function fetchLoaderVersions(loader: Loader, mc: string) {
   const key = `${loader}|${mc}`;
@@ -30,13 +31,13 @@ function useLoaderVersions(loader: Loader, mc: string) {
       alive = false;
     };
   }, [key, loader, mc]);
-  // enquanto carrega a lista do novo par (loader, MC), não mostra a do par anterior
+  // while the list for the new (loader, MC) pair loads, don't show the previous pair's
   return state.key === key ? state : { key };
 }
 
 /**
- * Versão do loader: só valores da lista oficial, com busca. Se o valor atual não existir para o par
- * (loader, MC) — pack novo, troca de MC ou de loader —, escolhe sozinho a estável mais nova.
+ * Loader version: only values from the official list, searchable. If the current value doesn't exist for the
+ * (loader, MC) pair — new pack, MC or loader change — it picks the newest stable one by itself.
  */
 export function LoaderVersionSelect({
   loader,
@@ -45,7 +46,7 @@ export function LoaderVersionSelect({
   onChange,
   size = 'xs',
   w = 190,
-  label = 'Versão do loader',
+  label,
 }: {
   loader: Loader;
   mc: string;
@@ -55,6 +56,7 @@ export function LoaderVersionSelect({
   w?: number;
   label?: string;
 }) {
+  const { t } = useTranslation();
   const { data, error } = useLoaderVersions(loader, mc);
   const known = !!data?.versions.some((v) => v.version === value);
 
@@ -65,30 +67,30 @@ export function LoaderVersionSelect({
   const stable = new Map(data?.versions.map((v) => [v.version, v.stable]));
   return (
     <Select
-      label={label}
+      label={label ?? t('versions.loaderVersion.label')}
       size={size}
       w={w}
       searchable
       allowDeselect={false}
       limit={200}
-      placeholder={!data && !error ? 'Carregando…' : data && !data.versions.length ? 'Nenhuma versão' : 'Escolha a versão'}
+      placeholder={!data && !error ? t('versions.loaderVersion.loading') : data && !data.versions.length ? t('versions.loaderVersion.none') : t('versions.loaderVersion.choose')}
       rightSection={!data && !error ? <Spinner size={14} /> : undefined}
       data={data?.versions.map((v) => v.version) ?? []}
       value={known ? value : null}
       onChange={(v) => v && onChange(v)}
-      nothingFoundMessage="Nenhuma versão com esse número"
-      error={error ? 'Não foi possível carregar as versões' : data && !data.versions.length ? `O ${loaderLabel(loader)} não tem versão para o MC ${mc}` : undefined}
+      nothingFoundMessage={t('versions.loaderVersion.nothingFound')}
+      error={error ? t('versions.loaderVersion.loadFailed') : data && !data.versions.length ? t('versions.loaderVersion.noneForMc', { loader: loaderLabel(loader), mc }) : undefined}
       comboboxProps={{ width: 240, position: 'bottom-start' }}
       renderOption={({ option }) => (
         <Group gap={6} wrap="nowrap" justify="space-between" w="100%">
           <Text size="sm">{option.value}</Text>
           {option.value === data?.recommended ? (
             <Badge size="xs" variant="light" color="grass">
-              recomendada
+              {t('versions.loaderVersion.recommended')}
             </Badge>
           ) : stable.get(option.value) === false ? (
             <Badge size="xs" variant="light" color="yellow">
-              beta
+              {t('versions.loaderVersion.beta')}
             </Badge>
           ) : null}
         </Group>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Group, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import { IconAlertTriangle, IconLogin2, IconUserPlus } from '@tabler/icons-react';
 import { goLogin, useCurrentUser } from '../lib/auth';
@@ -8,8 +9,9 @@ import { go } from '../lib/router';
 import { notifyError, notifyOk } from '../lib/notify';
 import { Page } from '../components/ui';
 
-/** #/join/<código>: aceitar o convite para editar um pack. */
+/** #/join/<code>: accept the invitation to edit a pack. */
 export function JoinPage({ token }: { token: string }) {
+  const { t } = useTranslation();
   const { user, loading } = useCurrentUser();
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [error, setError] = useState('');
@@ -25,7 +27,7 @@ export function JoinPage({ token }: { token: string }) {
     try {
       const { packId } = await acceptInvite(token);
       reloadPacks();
-      notifyOk(`Agora você edita “${info?.name}”.`);
+      notifyOk(t('pages.join.joined', { name: info?.name }));
       go(`packs/${packId}/versions`);
     } catch (e) {
       notifyError((e as Error).message);
@@ -41,13 +43,13 @@ export function JoinPage({ token }: { token: string }) {
             <ThemeIcon size={40} radius="xl" variant="light">
               <IconUserPlus size={20} />
             </ThemeIcon>
-            <Title order={2}>Convite para editar um pack</Title>
+            <Title order={2}>{t('pages.join.title')}</Title>
           </Group>
           {loading ? null : !user ? (
             <>
-              <Text c="dimmed">Entre na sua conta (ou crie uma) para aceitar o convite.</Text>
+              <Text c="dimmed">{t('pages.join.signInFirst')}</Text>
               <Button leftSection={<IconLogin2 size={16} />} onClick={goLogin}>
-                Entrar
+                {t('pages.join.signIn')}
               </Button>
             </>
           ) : error ? (
@@ -57,26 +59,26 @@ export function JoinPage({ token }: { token: string }) {
           ) : !info ? null : info.role ? (
             <>
               <Text>
-                Você já {info.role === 'owner' ? 'é dono' : 'edita'} de <b>{info.name}</b>.
+                <Trans i18nKey={info.role === 'owner' ? 'pages.join.alreadyOwner' : 'pages.join.alreadyEditor'} values={{ name: info.name }} components={{ b: <b /> }} />
               </Text>
               <Button variant="light" onClick={() => go(`packs/${info.packId}`)}>
-                Abrir o pack
+                {t('pages.join.openPack')}
               </Button>
             </>
           ) : (
             <>
               <Text>
-                <b>{info.owner}</b> convidou você para editar <b>{info.name}</b>.
+                <Trans i18nKey="pages.join.invited" values={{ owner: info.owner, name: info.name }} components={{ b: <b /> }} />
               </Text>
               <Text size="sm" c="dimmed">
-                Como editor, você mexe no rascunho, manda mudanças pela sua instância de desenvolvedor e publica versões. O pack continua sendo de {info.owner}.
+                {t('pages.join.explain', { owner: info.owner })}
               </Text>
               <Group>
                 <Button leftSection={<IconUserPlus size={16} />} loading={busy} onClick={accept}>
-                  Entrar como editor
+                  {t('pages.join.accept')}
                 </Button>
                 <Button variant="subtle" color="gray" onClick={() => go('packs')}>
-                  Agora não
+                  {t('pages.join.notNow')}
                 </Button>
               </Group>
             </>

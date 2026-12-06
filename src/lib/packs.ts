@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { notifyError } from './notify';
+import i18n from '../i18n';
 import { api, ApiError } from './api';
 import { createStore } from './store';
 import type { Pack, PackPatch } from './types';
 import type { OwnMod } from '../../shared/ownMods';
 
-/** Packs da conta, guardados no servidor. Mudanças aparecem na hora e são salvas logo em seguida. */
+/** The account's packs, stored on the server. Changes show up right away and are saved right after. */
 
 const store = createStore();
 let packs: Pack[] | null = null;
@@ -21,7 +22,7 @@ export function resetPacks() {
 }
 
 async function load() {
-  // só carrega a partir de 'idle' (erros esperam um resetPacks, ex.: depois do login)
+  // only loads from 'idle' (errors wait for a resetPacks, e.g. after signing in)
   if (state !== 'idle') return;
   state = 'loading';
   try {
@@ -52,7 +53,7 @@ export async function createPack(data: PackPatch) {
   return p;
 }
 
-// salva com um pequeno atraso para juntar mudanças seguidas (ex.: digitando o nome)
+// saves with a small delay to batch consecutive changes (e.g. while typing the name)
 const pending = new Map<string, { patch: PackPatch; timer: ReturnType<typeof setTimeout> }>();
 
 export function updatePack(id: string, patch: PackPatch) {
@@ -68,7 +69,7 @@ export function updatePack(id: string, patch: PackPatch) {
       try {
         await api(`/packs/${id}`, { method: 'PATCH', body: merged });
       } catch (e) {
-        notifyError((e as Error).message, 'Não foi possível salvar o pack');
+        notifyError((e as Error).message, i18n.t('common.errors.savePack'));
         state = 'idle';
         void load();
       }
@@ -76,13 +77,13 @@ export function updatePack(id: string, patch: PackPatch) {
   });
 }
 
-/** Adiciona mods ao pack (ignora os que já estão). */
+/** Adds mods to the pack (skips the ones already in it). */
 export function addToPack(pack: Pack, ids: string[]) {
   const toAdd = ids.filter((id) => !pack.modIds.includes(id));
   if (toAdd.length) updatePack(pack.id, { modIds: [...pack.modIds, ...toAdd] });
 }
 
-/** Troca o pack pela versão que veio do servidor (descarta uma gravação pendente dele). */
+/** Replaces the pack with the copy that came from the server (drops a pending save of it). */
 export function replacePack(p: Pack) {
   const cur = pending.get(p.id);
   if (cur) clearTimeout(cur.timer);
@@ -91,14 +92,14 @@ export function replacePack(p: Pack) {
   store.bump();
 }
 
-/** Busca o pack de novo no servidor (ex.: o Workbench Sync mudou o rascunho). Não mexe se houver gravação pendente. */
+/** Fetches the pack again from the server (e.g. Workbench Sync changed the draft). Leaves it alone if a save is pending. */
 export async function refreshPack(id: string) {
   if (pending.has(id)) return;
   try {
     const p = await api<Pack>(`/packs/${id}`);
     if (!pending.has(id)) replacePack(p);
   } catch {
-    // tenta de novo na próxima vez
+    // try again next time
   }
 }
 
@@ -107,19 +108,19 @@ export async function deletePack(id: string) {
   forgetPack(id);
 }
 
-/** Tira o pack da lista local (ex.: o editor saiu do pack). */
+/** Removes the pack from the local list (e.g. the editor left the pack). */
 export function forgetPack(id: string) {
   packs = (packs ?? []).filter((p) => p.id !== id);
   store.bump();
 }
 
-/** Volta a carregar a lista (ex.: entrou num pack por convite). */
+/** Loads the list again (e.g. after joining a pack through an invitation). */
 export function reloadPacks() {
   state = 'idle';
   store.bump();
 }
 
-/** Manda um .jar como mod próprio do pack (ou como versão nova de um que já está nele). */
+/** Uploads a .jar as a custom mod of the pack (or as a new version of one already in it). */
 export async function uploadOwnMod(packId: string, file: File) {
   const res = await fetch(`/api/packs/${packId}/own-mods`, {
     method: 'POST',
@@ -128,14 +129,14 @@ export async function uploadOwnMod(packId: string, file: File) {
     body: file,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Erro ${res.status}`);
+  if (!res.ok) throw new Error(data.error ?? i18n.t('common.errors.http', { status: res.status }));
   replacePack(data.pack as Pack);
   return data as { pack: Pack; mod: OwnMod; warning?: string };
 }
 
 export function duplicatePack(p: Pack) {
   return createPack({
-    name: `${p.name} (cópia)`,
+    name: i18n.t('common.copySuffix', { name: p.name }),
     mcVersion: p.mcVersion,
     loader: p.loader,
     loaderVersion: p.loaderVersion,

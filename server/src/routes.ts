@@ -37,14 +37,14 @@ import { DEV_CONFIG_PATH, type DevConfig, type DevPushRequest } from '../../shar
 import { checkFileList, MAX_FILE_SIZE, sortFiles, validFilePath, validSha512, type PackFile } from '../../shared/packFiles.ts';
 import { missingBlobs, putBlob, readBlob } from './blobs.ts';
 import { cleanInstanceSettings, prismInstanceFiles, type InstanceSettings } from '../../shared/instance.ts';
-import { cleanOwnMods, matchOwnMod, MAX_OWN_JAR, ownModFromJar, ownModProblems, ownToVersionMod, validJarName, versionModToOwn, type OwnMod } from '../../shared/ownMods.ts';
+import { cleanOwnMods, matchOwnMod, MAX_OWN_JAR, ownModFromJar, ownModsMissingLink, ownToVersionMod, validJarName, versionModToOwn, type OwnMod } from '../../shared/ownMods.ts';
 import { readJarMeta } from './jarMeta.ts';
 import { packRole, userNames } from './packAccess.ts';
 
 type Env = { Variables: { user: SessionUser | null } };
 export const api = new Hono<Env>();
 
-// ---------------- sessão / permissões ----------------
+// ---------------- session / permissions ----------------
 
 api.use('*', async (c, next) => {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -54,7 +54,7 @@ api.use('*', async (c, next) => {
 
 const requireUser = (c: Context<Env>) => {
   const u = c.get('user');
-  if (!u) throw new HTTPException(401, { message: 'Faça login para continuar.' });
+  if (!u) throw new HTTPException(401, { message: 'Sign in to continue.' });
   return u;
 };
 const isMod = (u: SessionUser | null) => u?.role === 'moderator' || u?.role === 'admin';
@@ -64,15 +64,15 @@ const requireMod = (c: Context<Env>) => {
   return u;
 };
 
-// limite simples de escrita por usuário (protege contra scripts/abuso)
+// simple per-user write limit (protects against scripts/abuse)
 const writes = new Map<string, number[]>();
-const WRITE_LIMIT = 240; // por minuto
+const WRITE_LIMIT = 240; // per minute
 async function rateLimit(c: Context<Env>, next: Next) {
   if (c.req.method !== 'GET') {
     const key = c.get('user')?.id ?? c.req.header('x-forwarded-for') ?? 'anon';
     const now = Date.now();
     const list = (writes.get(key) ?? []).filter((t) => now - t < 60_000);
-    if (list.length >= WRITE_LIMIT) throw new HTTPException(429, { message: 'Muitas ações seguidas — espere um minuto.' });
+    if (list.length >= WRITE_LIMIT) throw new HTTPException(429, { message: 'Too many actions in a row — wait a minute.' });
     list.push(now);
     writes.set(key, list);
   }
@@ -81,15 +81,15 @@ async function rateLimit(c: Context<Env>, next: Next) {
 api.use('*', rateLimit);
 
 const assertModId = (id: string) => {
-  if (!MOD_ID_RE.test(id)) throw new HTTPException(400, { message: `ID de mod inválido: ${id}` });
+  if (!MOD_ID_RE.test(id)) throw new HTTPException(400, { message: `Invalid mod ID: ${id}` });
 };
 const chunk = <T>(arr: T[], n = 500) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
-/** O mod precisa existir no catálogo do servidor (busca no Modrinth se ainda não estiver). */
+/** The mod must exist in the server catalog (fetches it from Modrinth if it isn't there yet). */
 async function requireKnownMod(id: string) {
   assertModId(id);
   const m = await ensureMod(id);
-  if (!m) throw new HTTPException(404, { message: `Mod ${id} não encontrado.` });
+  if (!m) throw new HTTPException(404, { message: `Mod ${id} not found.` });
   return m;
 }
 
@@ -99,19 +99,19 @@ api.get('/config', (c) => c.json({ socialProviders: enabledSocial, curseforge: c
 
 api.get('/game-versions', async (c) => c.json(await modrinth.gameVersions()));
 
-/** Versões do loader disponíveis para um MC (para o seletor do pack). */
+/** Loader versions available for an MC version (for the pack's picker). */
 api.get('/loader-versions', async (c) => {
   const { loader, mc } = c.req.query();
-  if (!LOADERS.includes(loader as Loader)) throw new HTTPException(400, { message: 'Loader inválido.' });
-  if (!mc || !/^[\w.\-]{1,30}$/.test(mc)) throw new HTTPException(400, { message: 'Versão do Minecraft inválida.' });
+  if (!LOADERS.includes(loader as Loader)) throw new HTTPException(400, { message: 'Invalid loader.' });
+  if (!mc || !/^[\w.\-]{1,30}$/.test(mc)) throw new HTTPException(400, { message: 'Invalid Minecraft version.' });
   try {
     return c.json(await loaderVersions(loader as Loader, mc));
   } catch (e) {
-    throw new HTTPException(502, { message: `Não foi possível buscar as versões do loader: ${(e as Error).message}` });
+    throw new HTTPException(502, { message: `Couldn't fetch the loader versions: ${(e as Error).message}` });
   }
 });
 
-// ---------------- catálogo de mods ----------------
+// ---------------- mod catalog ----------------
 
 api.get('/mods/search', async (c) => {
   const q = c.req.query();
@@ -130,22 +130,22 @@ api.get('/mods/search', async (c) => {
       }),
     );
   } catch (e) {
-    throw new HTTPException(502, { message: `Busca indisponível: ${(e as Error).message}` });
+    throw new HTTPException(502, { message: `Search unavailable: ${(e as Error).message}` });
   }
 });
 
-/** Dados dos mods; com `versions`, também baixa (se preciso) e devolve as versões, filtradas pelo loader. */
+/** Mod data; with `versions`, also downloads (if needed) and returns the versions, filtered by loader. */
 api.post('/mods/get', async (c) => {
   const body = await c.req.json<{ ids: string[]; versions?: boolean; sync?: boolean; loader?: string }>();
   const ids = [...new Set(body.ids ?? [])].filter((id) => MOD_ID_RE.test(id)).slice(0, 2000);
-  // `sync`: só garante versões/dependências baixadas (a resposta traz o resumo de dependências)
+  // `sync`: only makes sure versions/dependencies are downloaded (the response carries the dependency summary)
   if (body.versions || body.sync) await syncVersions(ids);
   const mods = await getMods(ids);
   const loader = body.loader && body.loader.split(',').every((l) => LOADERS.includes(l as Loader)) ? body.loader : undefined;
   return c.json({ mods, versions: body.versions ? await getVersions(ids, loader) : undefined });
 });
 
-/** Versões específicas pelo ID (ex.: a versão exata que uma camada de tradução exige). */
+/** Specific versions by ID (e.g. the exact version a translation layer requires). */
 api.post('/mods/versions', async (c) => {
   const body = await c.req.json<{ ids: string[] }>();
   const ids = [...new Set(body.ids ?? [])].filter((id) => typeof id === 'string' && /^[\w-]{1,40}$/.test(id));
@@ -197,11 +197,11 @@ async function assertParent(parentId: string | null | undefined, selfId?: string
   let cur: string | null = parentId;
   const seen = new Set<string>();
   while (cur) {
-    if (cur === selfId) throw new HTTPException(400, { message: 'Uma tag não pode ficar dentro dela mesma.' });
+    if (cur === selfId) throw new HTTPException(400, { message: "A tag can't be inside itself." });
     if (seen.has(cur)) break;
     seen.add(cur);
     const row: { parent_id: string | null } | undefined = await db.selectFrom('tag').select('parent_id').where('id', '=', cur).executeTakeFirst();
-    if (!row) throw new HTTPException(400, { message: `Tag-mãe ${parentId} não existe.` });
+    if (!row) throw new HTTPException(400, { message: `Parent tag ${parentId} doesn't exist.` });
     cur = row.parent_id;
   }
 }
@@ -210,8 +210,8 @@ api.post('/tags', async (c) => {
   const user = requireUser(c);
   const body = await c.req.json<{ name: string; description?: string; parentId?: string | null; kind: TagKind }>();
   const name = body.name?.trim();
-  if (!name || name.length > 80) throw new HTTPException(400, { message: 'Nome inválido.' });
-  if (!TAG_KINDS.includes(body.kind)) throw new HTTPException(400, { message: 'Tipo inválido.' });
+  if (!name || name.length > 80) throw new HTTPException(400, { message: 'Invalid name.' });
+  if (!TAG_KINDS.includes(body.kind)) throw new HTTPException(400, { message: 'Invalid kind.' });
   await assertParent(body.parentId);
   const dup = await db
     .selectFrom('tag')
@@ -219,7 +219,7 @@ api.post('/tags', async (c) => {
     .where((eb) => eb(eb.fn('lower', ['name']), '=', name.toLowerCase()))
     .where('status', '!=', 'rejected')
     .executeTakeFirst();
-  if (dup) throw new HTTPException(409, { message: `Já existe uma tag com esse nome (${dup.id}).` });
+  if (dup) throw new HTTPException(409, { message: `A tag with this name already exists (${dup.id}).` });
   let id = slugify(name);
   for (let i = 2; await db.selectFrom('tag').select('id').where('id', '=', id).executeTakeFirst(); i++) id = `${slugify(name)}-${i}`;
   const now = Date.now();
@@ -244,27 +244,27 @@ api.patch('/tags/:id', async (c) => {
     patch.parent_id = body.parentId;
   }
   if (body.kind !== undefined) {
-    if (!TAG_KINDS.includes(body.kind)) throw new HTTPException(400, { message: 'Tipo inválido.' });
+    if (!TAG_KINDS.includes(body.kind)) throw new HTTPException(400, { message: 'Invalid kind.' });
     patch.kind = body.kind;
   }
   if (body.status !== undefined) {
-    if (!['approved', 'proposed', 'rejected', 'deprecated'].includes(body.status)) throw new HTTPException(400, { message: 'Status inválido.' });
+    if (!['approved', 'proposed', 'rejected', 'deprecated'].includes(body.status)) throw new HTTPException(400, { message: 'Invalid status.' });
     patch.status = body.status;
   }
   const res = await db.updateTable('tag').set(patch).where('id', '=', id).executeTakeFirst();
-  if (!Number(res.numUpdatedRows)) throw new HTTPException(404, { message: 'Tag não encontrada.' });
+  if (!Number(res.numUpdatedRows)) throw new HTTPException(404, { message: 'Tag not found.' });
   await audit(user.id, 'tag.update', 'tag', id, body);
   return c.json({ ok: true });
 });
 
-/** Funde a tag em outra: votos migram, filhas mudam de mãe, a antiga vira sinônimo. */
+/** Merges the tag into another: votes move, children change parent, the old one becomes a synonym. */
 api.post('/tags/:id/merge', async (c) => {
   const user = requireMod(c);
   const id = c.req.param('id');
   const { into } = await c.req.json<{ into: string }>();
-  if (!into || into === id) throw new HTTPException(400, { message: 'Destino inválido.' });
+  if (!into || into === id) throw new HTTPException(400, { message: 'Invalid target.' });
   const target = await db.selectFrom('tag').select(['id', 'kind']).where('id', '=', into).executeTakeFirst();
-  if (!target) throw new HTTPException(404, { message: 'Tag de destino não existe.' });
+  if (!target) throw new HTTPException(404, { message: "Target tag doesn't exist." });
   await db.transaction().execute(async (trx) => {
     const votes = await trx.selectFrom('mod_tag_vote').selectAll().where('tag_id', '=', id).execute();
     for (const v of votes) {
@@ -299,7 +299,7 @@ api.get('/tags/:id/mods', async (c) => {
   return c.json(out);
 });
 
-// ---------------- votos de tag em mods ----------------
+// ---------------- tag votes on mods ----------------
 
 api.post('/mod-tags', async (c) => {
   const user = c.get('user');
@@ -338,11 +338,11 @@ api.put('/mods/:modId/tags/:tagId', async (c) => {
   let tagId = c.req.param('tagId');
   assertModId(modId);
   const { value } = await c.req.json<{ value: number }>();
-  if (![1, -1, 0].includes(value)) throw new HTTPException(400, { message: 'Voto inválido.' });
+  if (![1, -1, 0].includes(value)) throw new HTTPException(400, { message: 'Invalid vote.' });
   const tag = await db.selectFrom('tag').select(['id', 'kind', 'status', 'alias_of']).where('id', '=', tagId).executeTakeFirst();
-  if (!tag) throw new HTTPException(404, { message: 'Tag não encontrada.' });
+  if (!tag) throw new HTTPException(404, { message: 'Tag not found.' });
   if (tag.alias_of) tagId = tag.alias_of;
-  if (tag.kind === 'category') throw new HTTPException(400, { message: 'Categorias só agrupam tags; vote numa tag dentro dela.' });
+  if (tag.kind === 'category') throw new HTTPException(400, { message: 'Categories only group tags; vote on a tag inside it.' });
   if (tag.status === 'rejected') throw new HTTPException(400, { message: 'Tag rejeitada.' });
   await requireKnownMod(modId);
   if (value === 0) {
@@ -357,7 +357,7 @@ api.put('/mods/:modId/tags/:tagId', async (c) => {
   return c.json({ ok: true, tagId });
 });
 
-// ---------------- relações entre pares de mods ----------------
+// ---------------- relations between pairs of mods ----------------
 
 async function loadClaims(modIds: string[], mode: 'within' | 'involving', userId?: string): Promise<PairClaim[]> {
   const ids = [...new Set(modIds)].filter((id) => MOD_ID_RE.test(id));
@@ -415,9 +415,9 @@ api.post('/pairs/query', async (c) => {
 api.post('/pairs', async (c) => {
   const user = requireUser(c);
   const body = await c.req.json<{ modA: string; modB: string; kind: PairKind; note?: string; sourceUrl?: string }>();
-  if (!PAIR_KINDS.includes(body.kind)) throw new HTTPException(400, { message: 'Tipo de relação inválido.' });
+  if (!PAIR_KINDS.includes(body.kind)) throw new HTTPException(400, { message: 'Invalid relation kind.' });
   if (body.modA === body.modB) throw new HTTPException(400, { message: 'Escolha dois mods diferentes.' });
-  if (body.sourceUrl && !/^https?:\/\//.test(body.sourceUrl)) throw new HTTPException(400, { message: 'Link de fonte inválido.' });
+  if (body.sourceUrl && !/^https?:\/\//.test(body.sourceUrl)) throw new HTTPException(400, { message: 'Invalid source link.' });
   await requireKnownMod(body.modA);
   await requireKnownMod(body.modB);
   const [a, b] = pairKey(body.modA, body.modB);
@@ -442,8 +442,8 @@ api.put('/pairs/:id/vote', async (c) => {
   const user = requireUser(c);
   const id = c.req.param('id');
   const { value } = await c.req.json<{ value: number }>();
-  if (![1, -1, 0].includes(value)) throw new HTTPException(400, { message: 'Voto inválido.' });
-  if (!(await db.selectFrom('pair_claim').select('id').where('id', '=', id).executeTakeFirst())) throw new HTTPException(404, { message: 'Relação não encontrada.' });
+  if (![1, -1, 0].includes(value)) throw new HTTPException(400, { message: 'Invalid vote.' });
+  if (!(await db.selectFrom('pair_claim').select('id').where('id', '=', id).executeTakeFirst())) throw new HTTPException(404, { message: 'Relation not found.' });
   if (value === 0) await db.deleteFrom('pair_vote').where('user_id', '=', user.id).where('claim_id', '=', id).execute();
   else
     await db
@@ -458,15 +458,15 @@ api.delete('/pairs/:id', async (c) => {
   const user = requireUser(c);
   const id = c.req.param('id');
   const claim = await db.selectFrom('pair_claim').selectAll().where('id', '=', id).executeTakeFirst();
-  if (!claim) throw new HTTPException(404, { message: 'Relação não encontrada.' });
+  if (!claim) throw new HTTPException(404, { message: 'Relation not found.' });
   const others = await db.selectFrom('pair_vote').select('user_id').where('claim_id', '=', id).where('user_id', '!=', user.id).executeTakeFirst();
-  if (!isMod(user) && (claim.created_by !== user.id || others)) throw new HTTPException(403, { message: 'Só quem criou (sem votos de outros) ou moderadores podem apagar.' });
+  if (!isMod(user) && (claim.created_by !== user.id || others)) throw new HTTPException(403, { message: 'Only its creator (with no votes from others) or moderators can delete it.' });
   await db.deleteFrom('pair_claim').where('id', '=', id).execute();
   await audit(user.id, 'pair.delete', 'pair_claim', id, claim);
   return c.json({ ok: true });
 });
 
-// ---------------- modpacks (por conta) ----------------
+// ---------------- modpacks (per account) ----------------
 
 type PackRow = {
   id: string;
@@ -510,8 +510,8 @@ const rowToPack = (r: PackRow, role: PackRole, ownerName: string): Pack => ({
 type AccessRow = PackRow & { role: PackRole; owner_name: string };
 
 /**
- * O pack da URL, se a conta for dona ou editora (veja server/src/packAccess.ts). `owner` = só o dono: apagar o
- * pack, trocar o link secreto e cuidar dos editores.
+ * The pack from the URL, if the account is its owner or an editor (see server/src/packAccess.ts). `owner` = owner only:
+ * deleting the pack, changing the secret link and managing editors.
  */
 async function packAccess(c: Context<Env>, need: 'edit' | 'owner' = 'edit'): Promise<AccessRow> {
   const user = requireUser(c);
@@ -523,13 +523,13 @@ async function packAccess(c: Context<Env>, need: 'edit' | 'owner' = 'edit'): Pro
     .where('pack.id', '=', c.req.param('id') ?? '')
     .executeTakeFirst();
   const role = row ? await packRole(row, user.id) : null;
-  if (!row || !role) throw new HTTPException(404, { message: 'Pack não encontrado.' });
-  if (need === 'owner' && role !== 'owner') throw new HTTPException(403, { message: 'Só o dono do pack pode fazer isso.' });
+  if (!row || !role) throw new HTTPException(404, { message: 'Pack not found.' });
+  if (need === 'owner' && role !== 'owner') throw new HTTPException(403, { message: 'Only the pack owner can do that.' });
   return { ...row, role };
 }
 const packOut = (r: AccessRow) => rowToPack(r, r.role, r.owner_name);
 
-/** Registra uma edição do rascunho; edições seguidas da mesma pessoa (em 10 min) viram uma linha só. */
+/** Logs a draft edit; consecutive edits by the same person (within 10 min) become a single line. */
 async function auditEdit(userId: string, packId: string, fields: string[]) {
   if (!fields.length) return;
   const last = await db
@@ -555,26 +555,26 @@ function packColumns(p: PackPatch) {
   if (p.name !== undefined) out.name = String(p.name).trim().slice(0, 120) || 'Modpack';
   if (p.mcVersion !== undefined) out.mc_version = String(p.mcVersion).slice(0, 30);
   if (p.loader !== undefined) {
-    if (!LOADERS.includes(p.loader)) throw new HTTPException(400, { message: 'Loader inválido.' });
+    if (!LOADERS.includes(p.loader)) throw new HTTPException(400, { message: 'Invalid loader.' });
     out.loader = p.loader;
   }
   if (p.loaderVersion !== undefined) out.loader_version = String(p.loaderVersion).slice(0, 60);
   if (p.modIds !== undefined) {
     const ids = [...new Set(p.modIds)].filter((id) => MOD_ID_RE.test(id));
-    if (ids.length > 2000) throw new HTTPException(400, { message: 'Pack grande demais (máx. 2000 mods).' });
+    if (ids.length > 2000) throw new HTTPException(400, { message: 'Pack too big (max. 2000 mods).' });
     out.mod_ids = JSON.stringify(ids);
   }
   if (p.pinned !== undefined) out.pinned = JSON.stringify(Object.fromEntries(Object.entries(p.pinned ?? {}).filter(([k, v]) => MOD_ID_RE.test(k) && typeof v === 'string')));
   if (p.ignoredWarnings !== undefined) out.ignored_warnings = JSON.stringify((p.ignoredWarnings ?? []).filter((x) => typeof x === 'string').slice(0, 5000));
   if (p.files !== undefined) {
-    // o site só tira arquivos do rascunho; os arquivos entram pela instância (modo desenvolvedor)
+    // the site only removes files from the draft; files come in through the instance (developer mode)
     const problem = checkFileList(p.files);
     if (problem) throw new HTTPException(400, { message: problem });
     out.files = JSON.stringify(sortFiles(p.files.map(({ path, sha512, size }) => ({ path, sha512, size }))));
   }
   if (p.instanceSettings !== undefined) out.instance_settings = JSON.stringify(cleanInstanceSettings(p.instanceSettings));
   if (p.ownMods !== undefined) {
-    // o site muda o jeito de entregar, o link, o lado e o nome, ou tira mods; os .jar entram por upload ou pela instância
+    // the site changes the delivery, the link, the side and the name, or removes mods; the .jar files come in by upload or through the instance
     const own = cleanOwnMods(p.ownMods);
     if (typeof own === 'string') throw new HTTPException(400, { message: own });
     out.own_mods = JSON.stringify(own);
@@ -584,22 +584,22 @@ function packColumns(p: PackPatch) {
   return out;
 }
 
-/** Arquivos novos do rascunho precisam já estar guardados no servidor. */
+/** New draft files must already be stored on the server. */
 async function assertBlobs(files: PackFile[]) {
   const missing = await missingBlobs(files.map((f) => f.sha512));
-  if (missing.length) throw new HTTPException(409, { message: `${missing.length} arquivo(s) do rascunho não estão no servidor. Envie de novo pela instância.` });
+  if (missing.length) throw new HTTPException(409, { message: `${missing.length} draft file(s) are not on the server. Send them again from the instance.` });
 }
 
-/** Mods próprios que vão pelo servidor precisam ter o .jar guardado. */
+/** Custom mods delivered through the server must have their .jar stored. */
 async function assertOwnJars(own: OwnMod[]) {
   const missing = new Set(await missingBlobs(own.filter((m) => m.delivery === 'upload').map((m) => m.file.sha512)));
   const names = own.filter((m) => m.delivery === 'upload' && missing.has(m.file.sha512)).map((m) => m.name);
-  if (names.length) throw new HTTPException(409, { message: `O .jar de ${names.join(', ')} não está no servidor. Envie o arquivo de novo (no site ou pela instância).` });
+  if (names.length) throw new HTTPException(409, { message: `The .jar of ${names.join(', ')} is not on the server. Send the file again (on the site or from the instance).` });
 }
 
 api.get('/packs', async (c) => {
   const user = requireUser(c);
-  // os packs da conta e os que ela edita
+  // the account's packs and the ones it edits
   const rows = await db
     .selectFrom('pack')
     .innerJoin('user', 'user.id', 'pack.user_id')
@@ -664,7 +664,7 @@ api.delete('/packs/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-// ---------------- versões publicadas dos packs ----------------
+// ---------------- published pack versions ----------------
 
 type PackVersionRow = {
   id: string;
@@ -704,29 +704,29 @@ api.get('/packs/:id/versions', async (c) => {
   return c.json(rows.map(rowToVersion));
 });
 
-/** Publica o estado atual do pack como uma versão imutável, com as versões de mod escolhidas no montador. */
+/** Publishes the pack's current state as an immutable version, with the mod versions chosen in the builder. */
 api.post('/packs/:id/versions', async (c) => {
   const user = requireUser(c);
   const pack = packOut(await packAccess(c));
   const body = await c.req.json<PublishRequest>();
 
   const number = String(body.number ?? '').trim();
-  if (!number || number.length > MAX_NUMBER || /[\u0000-\u001f]/.test(number)) throw new HTTPException(400, { message: `Número de versão inválido (1 a ${MAX_NUMBER} caracteres).` });
-  if (!CHANNELS.includes(body.channel)) throw new HTTPException(400, { message: 'Canal inválido.' });
+  if (!number || number.length > MAX_NUMBER || /[\u0000-\u001f]/.test(number)) throw new HTTPException(400, { message: `Invalid version number (1 to ${MAX_NUMBER} characters).` });
+  if (!CHANNELS.includes(body.channel)) throw new HTTPException(400, { message: 'Invalid channel.' });
   const notes = String(body.notes ?? '').slice(0, MAX_NOTES);
-  if (!pack.modIds.length && !pack.ownMods.length) throw new HTTPException(400, { message: 'O pack está vazio.' });
-  if (!pack.loaderVersion.trim()) throw new HTTPException(400, { message: 'Preencha a versão do loader antes de publicar — o launcher precisa dela.' });
+  if (!pack.modIds.length && !pack.ownMods.length) throw new HTTPException(400, { message: 'The pack is empty.' });
+  if (!pack.loaderVersion.trim()) throw new HTTPException(400, { message: 'Fill in the loader version before publishing — the launcher needs it.' });
   const dup = await db.selectFrom('pack_version').select('id').where('pack_id', '=', pack.id).where('number', '=', number).executeTakeFirst();
-  if (dup) throw new HTTPException(409, { message: `Já existe uma versão ${number} neste pack.` });
+  if (dup) throw new HTTPException(409, { message: `Version ${number} already exists in this pack.` });
 
-  // confere cada mod: a versão escolhida precisa ser daquele mod e ter arquivo com hash
+  // checks each mod: the chosen version must belong to that mod and have a file with a hash
   const chosen = body.versions ?? {};
   const versionIds = pack.modIds.map((id) => chosen[id]).filter((v): v is string => typeof v === 'string');
   let live: ModVersion[];
   try {
     live = await getVersionsById(versionIds);
   } catch (e) {
-    throw new HTTPException(502, { message: `Não deu para conferir as versões: ${(e as Error).message}` });
+    throw new HTTPException(502, { message: `Couldn't check the versions: ${(e as Error).message}` });
   }
   const byId = new Map(live.map((v) => [v.id, v]));
   const infos = new Map((await getMods(pack.modIds)).map((m) => [m.id, m]));
@@ -737,12 +737,12 @@ api.post('/packs/:id/versions', async (c) => {
     const name = info?.name ?? modId;
     const v = byId.get(chosen[modId] ?? '');
     if (!info || !v || v.modId !== modId) {
-      problems.push(`${name} (sem versão escolhida)`);
+      problems.push(`${name} (no version chosen)`);
       continue;
     }
     const f = v.file;
     if (!deliverableFile(f)) {
-      problems.push(`${name} (versão sem arquivo para download)`);
+      problems.push(`${name} (version with no downloadable file)`);
       continue;
     }
     const where = modEnv(info);
@@ -755,12 +755,12 @@ api.post('/packs/:id/versions', async (c) => {
       versionId: v.id,
       versionNumber: v.versionNumber,
       side: where === 'unknown' ? 'both' : where,
-      // do CurseForge só os IDs, o nome do arquivo e o sha1: o link e o tamanho vêm da API quando o mod pede o manifesto
+      // from CurseForge only the IDs, the file name and the sha1: the link and the size come from the API when the mod asks for the manifest
       file: cf ? { url: '', filename: f.filename, size: 0, sha1: f.sha1 ?? '' } : { url: f.url, filename: f.filename, size: f.size, sha1: f.sha1 ?? '', sha512: f.sha512 },
     });
   }
-  problems.push(...ownModProblems(pack.ownMods));
-  if (problems.length) throw new HTTPException(400, { message: `Não dá para publicar: ${problems.slice(0, 8).join(', ')}${problems.length > 8 ? ` e mais ${problems.length - 8}` : ''}.` });
+  problems.push(...ownModsMissingLink(pack.ownMods).map((n) => `${n} (missing link)`));
+  if (problems.length) throw new HTTPException(400, { message: `Can't publish: ${problems.slice(0, 8).join(', ')}${problems.length > 8 ? ` and ${problems.length - 8} more` : ''}.` });
 
   const sided = [...withDependencySides(mods, byId), ...pack.ownMods.map(ownToVersionMod)];
   await assertBlobs(pack.files);
@@ -786,12 +786,12 @@ api.post('/packs/:id/versions', async (c) => {
   return c.json(rowToVersion(row));
 });
 
-/** Volta o rascunho do pack para o conteúdo de uma versão publicada (as versões dos mods ficam fixadas). */
+/** Brings the pack's draft back to the content of a published version (the mod versions stay pinned). */
 api.post('/packs/:id/versions/:vid/restore', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
   const vr = await db.selectFrom('pack_version').selectAll().where('id', '=', c.req.param('vid')).where('pack_id', '=', row.id).executeTakeFirst();
-  if (!vr) throw new HTTPException(404, { message: 'Versão não encontrada.' });
+  if (!vr) throw new HTTPException(404, { message: 'Version not found.' });
   const v = rowToVersion(vr);
   const catalog = v.mods.filter((m) => !m.own);
   const cols = {
@@ -810,18 +810,18 @@ api.post('/packs/:id/versions/:vid/restore', async (c) => {
   return c.json(packOut({ ...row, ...cols }));
 });
 
-/** Uma versão de teste passa a valer também no canal Estável (o conteúdo não muda). */
+/** A testing version also becomes valid on the Stable channel (the content doesn't change). */
 api.post('/packs/:id/versions/:vid/promote', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
   const vr = await db.selectFrom('pack_version').selectAll().where('id', '=', c.req.param('vid')).where('pack_id', '=', row.id).executeTakeFirst();
-  if (!vr) throw new HTTPException(404, { message: 'Versão não encontrada.' });
+  if (!vr) throw new HTTPException(404, { message: 'Version not found.' });
   await db.updateTable('pack_version').set({ channel: 'stable' }).where('id', '=', vr.id).execute();
   await audit(user.id, 'pack.promote', 'pack', row.id, { version: vr.id, number: vr.number });
   return c.json(rowToVersion({ ...vr, channel: 'stable' }));
 });
 
-/** Gera outro link secreto; o anterior para de funcionar. */
+/** Generates another secret link; the previous one stops working. */
 api.post('/packs/:id/share-token', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c, 'owner');
@@ -831,14 +831,14 @@ api.post('/packs/:id/share-token', async (c) => {
   return c.json(packOut({ ...row, share_token }));
 });
 
-// ---------------- Workbench Sync: manifesto e kit para a instância (sem login, pelo link secreto) ----------------
-// /api/m/<código>/<stable|test|id da versão>/manifest.json — lido pelo mod Workbench Sync
-// /api/m/<código>/<stable|test>/kit.zip — o mod + a configuração já com o link, para extrair na pasta da instância
+// ---------------- Workbench Sync: manifest and kit for the instance (no sign-in, through the secret link) ----------------
+// /api/m/<code>/<stable|test|version id>/manifest.json — read by the Workbench Sync mod
+// /api/m/<code>/<stable|test>/kit.zip — the mod + its config already with the link, to extract into the instance folder
 
 /**
- * Lado de cada mod considerando as dependências: uma dependência obrigatória de um mod que vai para um lado
- * vai para esse lado também. Ex.: o Tectonic (cliente e servidor) exige o Lithostitched, que o Modrinth marca
- * como só de servidor — sem ele no cliente, o Tectonic não carrega. Vale também para versões já publicadas.
+ * Side of each mod taking dependencies into account: a required dependency of a mod that goes to one side
+ * goes to that side too. E.g. Tectonic (client and server) requires Lithostitched, which Modrinth marks
+ * as server-only — without it on the client, Tectonic doesn't load. Also applies to versions already published.
  */
 function withDependencySides(mods: PackVersionMod[], versions: Map<string, ModVersion>): PackVersionMod[] {
   const out = mods.map((m) => ({ ...m }));
@@ -851,7 +851,7 @@ function withDependencySides(mods: PackVersionMod[], versions: Map<string, ModVe
       for (const d of deps.get(m.versionId) ?? []) {
         if (d.type !== 'required' || !depModId(d)) continue;
         const id = depModId(d)!;
-        // dependência de mod traduzido atendida por outro mod (ex.: Fabric API → Forgified Fabric API)
+        // dependency of a translated mod fulfilled by another mod (e.g. Fabric API → Forgified Fabric API)
         const dep = byMod.get(id) ?? byMod.get(GUEST_SUBSTITUTES.find((g) => g.dep === id)?.by ?? '');
         if (!dep || dep === m) continue;
         for (const s of ['client', 'server'] as const)
@@ -865,16 +865,16 @@ function withDependencySides(mods: PackVersionMod[], versions: Map<string, ModVe
 }
 
 /**
- * Prepara os mods de uma versão publicada para o manifesto: lados pelas dependências e, nos do CurseForge, o
- * link de download e o tamanho pedidos à API agora (a versão publicada guarda só IDs, nome do arquivo e sha1).
+ * Prepares the mods of a published version for the manifest: sides from the dependencies and, for CurseForge ones,
+ * the download link and size requested from the API now (the published version only keeps IDs, file name and sha1).
  */
 async function liveFiles(mods: PackVersionMod[]): Promise<PackVersionMod[]> {
   let versions: Map<string, ModVersion>;
   try {
-    // mods próprios não estão em plataforma nenhuma
+    // custom mods are on no platform
     versions = new Map((await getVersionsById(mods.filter((m) => !m.own).map((m) => m.versionId))).map((v) => [v.id, v]));
   } catch (e) {
-    throw new HTTPException(502, { message: `Não deu para buscar os arquivos do pack: ${(e as Error).message}` });
+    throw new HTTPException(502, { message: `Couldn't fetch the pack files: ${(e as Error).message}` });
   }
   const out = withDependencySides(mods, versions);
   const gone: string[] = [];
@@ -887,25 +887,25 @@ async function liveFiles(mods: PackVersionMod[]): Promise<PackVersionMod[]> {
     }
     m.file = { ...m.file, url: f.url, size: f.size, ...(f.url ? {} : { manualUrl: f.manualUrl }) };
   }
-  if (gone.length) throw new HTTPException(502, { message: `O CurseForge não tem mais o arquivo publicado de: ${gone.join(', ')}.` });
+  if (gone.length) throw new HTTPException(502, { message: `CurseForge no longer has the published file of: ${gone.join(', ')}.` });
   return out;
 }
 
 async function versionForLink(token: string, ref: string) {
   const pack = await db.selectFrom('pack').select('id').where('share_token', '=', token).executeTakeFirst();
-  if (!pack) throw new HTTPException(404, { message: 'Link inválido ou revogado.' });
+  if (!pack) throw new HTTPException(404, { message: 'Invalid or revoked link.' });
   let q = db.selectFrom('pack_version').selectAll().where('pack_id', '=', pack.id);
   if (ref === 'stable') q = q.where('channel', '=', 'stable');
   else if (ref !== 'test') q = q.where('id', '=', ref);
   const vr = await q.orderBy('created_at', 'desc').limit(1).executeTakeFirst();
-  if (!vr) throw new HTTPException(404, { message: ref === 'stable' ? 'Nenhuma versão estável publicada ainda.' : ref === 'test' ? 'Nenhuma versão publicada ainda.' : 'Versão não encontrada.' });
+  if (!vr) throw new HTTPException(404, { message: ref === 'stable' ? 'No stable version published yet.' : ref === 'test' ? 'No version published yet.' : 'Version not found.' });
   return { packId: pack.id, version: rowToVersion(vr) };
 }
 
 api.get('/m/:token/:ref/manifest.json', async (c) => {
   const { token, ref } = c.req.param();
   const { packId, version: v } = await versionForLink(token, ref);
-  // histórico do mesmo canal (o estável só vê versões estáveis), até esta versão
+  // history of the same channel (stable only sees stable versions), up to this version
   let hq = db.selectFrom('pack_version').selectAll().where('pack_id', '=', packId).where('created_at', '<=', v.createdAt);
   if (ref === 'stable') hq = hq.where('channel', '=', 'stable');
   const history = (await hq.orderBy('created_at', 'desc').limit(20).execute()).map(rowToVersion);
@@ -919,12 +919,12 @@ api.get('/m/:token/:ref/manifest.json', async (c) => {
   return c.body(body, 200, { 'Content-Type': 'application/json; charset=utf-8' });
 });
 
-/** Um config ou arquivo extra de alguma versão publicada do pack (pelo link secreto). */
+/** A config or extra file of some published version of the pack (through the secret link). */
 api.get('/m/:token/file/:sha512', async (c) => {
   const { token, sha512 } = c.req.param();
-  if (!validSha512(sha512)) throw new HTTPException(404, { message: 'Arquivo não encontrado.' });
+  if (!validSha512(sha512)) throw new HTTPException(404, { message: 'File not found.' });
   const pack = await db.selectFrom('pack').select('id').where('share_token', '=', token).executeTakeFirst();
-  if (!pack) throw new HTTPException(404, { message: 'Link inválido ou revogado.' });
+  if (!pack) throw new HTTPException(404, { message: 'Invalid or revoked link.' });
   const rows = await db
     .selectFrom('pack_version')
     .select(['files', 'mods'])
@@ -934,11 +934,11 @@ api.get('/m/:token/file/:sha512', async (c) => {
   const found = rows.some(
     (r) => (JSON.parse(r.files) as PackFile[]).some((f) => f.sha512 === sha512) || (JSON.parse(r.mods) as PackVersionMod[]).some((m) => m.own === 'upload' && m.file.sha512 === sha512),
   );
-  if (!found) throw new HTTPException(404, { message: 'Arquivo não encontrado.' });
+  if (!found) throw new HTTPException(404, { message: 'File not found.' });
   return fileResponse(c, sha512);
 });
 
-/** Um arquivo do rascunho ou de uma versão, para quem edita o pack ver no site. */
+/** A file from the draft or from a version, so whoever edits the pack can see it on the site. */
 api.get('/packs/:id/files/:sha512', async (c) => {
   const row = await packAccess(c);
   const sha512 = c.req.param('sha512');
@@ -948,31 +948,31 @@ api.get('/packs/:id/files/:sha512', async (c) => {
     (await db.selectFrom('pack_version').select('files').where('pack_id', '=', row.id).where('files', 'like', `%${sha512}%`).execute()).some((r) =>
       (JSON.parse(r.files) as PackFile[]).some((f) => f.sha512 === sha512),
     );
-  if (!validSha512(sha512) || !inVersion) throw new HTTPException(404, { message: 'Arquivo não encontrado.' });
+  if (!validSha512(sha512) || !inVersion) throw new HTTPException(404, { message: 'File not found.' });
   return fileResponse(c, sha512, true);
 });
 
-/** O .jar de um mod próprio do rascunho, para baixar. */
+/** The .jar of a custom mod in the draft, to download. */
 api.get('/packs/:id/own-mods/:modId/file', async (c) => {
   const row = await packAccess(c);
   const m = (JSON.parse(row.own_mods || '[]') as OwnMod[]).find((x) => x.id === c.req.param('modId'));
-  if (!m) throw new HTTPException(404, { message: 'Mod não encontrado.' });
+  if (!m) throw new HTTPException(404, { message: 'Mod not found.' });
   return fileResponse(c, m.file.sha512, false, m.file.filename);
 });
 
 /**
- * Upload de um mod próprio pelo site (corpo = o .jar; nome no cabeçalho X-File-Name). Se o pack já tem esse mod
- * (mesmo ID de mod ou mesmo nome de arquivo sem a versão), o .jar novo substitui o antigo.
+ * Upload of a custom mod from the site (body = the .jar; name in the X-File-Name header). If the pack already has this mod
+ * (same mod ID or same file name without the version), the new .jar replaces the old one.
  */
 api.post('/packs/:id/own-mods', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
   const filename = decodeURIComponent(c.req.header('x-file-name') ?? '');
-  if (!validJarName(filename)) throw new HTTPException(400, { message: 'Escolha um arquivo .jar.' });
-  if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: `O .jar passa de ${MAX_OWN_JAR / 1024 / 1024} MB.` });
+  if (!validJarName(filename)) throw new HTTPException(400, { message: 'Choose a .jar file.' });
+  if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: `The .jar is over ${MAX_OWN_JAR / 1024 / 1024} MB.` });
   const data = new Uint8Array(await c.req.arrayBuffer());
-  if (!data.length || data.length > MAX_OWN_JAR) throw new HTTPException(413, { message: `O .jar passa de ${MAX_OWN_JAR / 1024 / 1024} MB.` });
-  if (data[0] !== 0x50 || data[1] !== 0x4b) throw new HTTPException(400, { message: 'Isso não parece um .jar.' });
+  if (!data.length || data.length > MAX_OWN_JAR) throw new HTTPException(413, { message: `The .jar is over ${MAX_OWN_JAR / 1024 / 1024} MB.` });
+  if (data[0] !== 0x50 || data[1] !== 0x4b) throw new HTTPException(400, { message: "That doesn't look like a .jar." });
   const sha512 = createHash('sha512').update(data).digest('hex');
   const sha1 = createHash('sha1').update(data).digest('hex');
   const meta = await readJarMeta(data);
@@ -985,10 +985,10 @@ api.post('/packs/:id/own-mods', async (c) => {
     existing,
     own.map((m) => m.id),
   );
-  if (existing?.file.sha512 === sha512) return c.json({ pack: packOut(row), mod, warning: `${mod.name} já está no pack com este mesmo arquivo.` });
+  if (existing?.file.sha512 === sha512) return c.json({ pack: packOut(row), mod, warning: `${mod.name} is already in the pack with this same file.` });
   const list = existing ? own.map((m) => (m.id === existing.id ? mod : m)) : [...own, mod];
   const clash = list.find((m) => m.id !== mod.id && m.file.filename.toLowerCase() === filename.toLowerCase());
-  if (clash) throw new HTTPException(409, { message: `${clash.name} já usa o arquivo ${filename}. Renomeie o .jar ou tire o outro do pack.` });
+  if (clash) throw new HTTPException(409, { message: `${clash.name} already uses the file ${filename}. Rename the .jar or remove the other one from the pack.` });
   const cols = { own_mods: JSON.stringify(list), updated_at: Date.now() };
   await db.updateTable('pack').set(cols).where('id', '=', row.id).execute();
   await audit(user.id, 'pack.own_mod', 'pack', row.id, { name: mod.name, version: mod.version, updated: !!existing });
@@ -1010,18 +1010,18 @@ async function fileResponse(c: Context<Env>, sha512: string, inline = false, fil
   });
 }
 
-/** O .jar do Workbench Sync que o servidor distribui (compilado no projeto do mod). */
+/** The Workbench Sync .jar the server distributes (built in the mod's project). */
 async function syncJar() {
   try {
     return { name: basename(env.syncJarPath), data: await readFile(env.syncJarPath) };
   } catch {
-    throw new HTTPException(503, { message: 'Este servidor ainda não tem o .jar do Workbench Sync (veja "Workbench Sync" no README).' });
+    throw new HTTPException(503, { message: 'This server doesn\'t have the Workbench Sync .jar yet (see "Workbench Sync" in the README).' });
   }
 }
 
 api.get('/m/:token/:ref/kit.zip', async (c) => {
   const { token, ref } = c.req.param();
-  if (ref !== 'stable' && ref !== 'test') throw new HTTPException(400, { message: 'O kit segue um canal: stable ou test.' });
+  if (ref !== 'stable' && ref !== 'test') throw new HTTPException(400, { message: 'The kit follows a channel: stable or test.' });
   const { version: v } = await versionForLink(token, ref);
   const jar = await syncJar();
   const zip = new JSZip();
@@ -1033,11 +1033,11 @@ api.get('/m/:token/:ref/kit.zip', async (c) => {
       .replace(/[^\w.\- ]+/g, '')
       .trim()
       .replace(/\s+/g, '-') || 'pack'
-  }-${ref === 'stable' ? 'estavel' : 'teste'}-kit.zip`;
+  }-${ref === 'stable' ? 'stable' : 'testing'}-kit.zip`;
   return c.body(data, 200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
 });
 
-/** Nome de arquivo seguro a partir do nome do pack */
+/** Safe file name from the pack name */
 const fileBase = (name: string) =>
   name
     .replace(/[^\w.\- ]+/g, '')
@@ -1045,8 +1045,8 @@ const fileBase = (name: string) =>
     .replace(/\s+/g, '-') || 'pack';
 
 /**
- * Zip de instância do Prism/MultiMC: Minecraft e loader já escolhidos, memória e argumentos recomendados, e o
- * Workbench Sync fora de mods/, rodando como comando de pré-lançamento (atualiza antes de o jogo abrir).
+ * Prism/MultiMC instance zip: Minecraft and loader already chosen, recommended memory and arguments, and
+ * Workbench Sync outside mods/, running as the pre-launch command (updates before the game opens).
  */
 async function prismZip(o: { name: string; mcVersion: string; loader: Loader; loaderVersion: string; settings: InstanceSettings; manifestUrl: string; dev?: DevConfig }) {
   const jar = await syncJar();
@@ -1062,7 +1062,7 @@ async function prismZip(o: { name: string; mcVersion: string; loader: Loader; lo
 
 api.get('/m/:token/:ref/prism.zip', async (c) => {
   const { token, ref } = c.req.param();
-  if (ref !== 'stable' && ref !== 'test') throw new HTTPException(400, { message: 'A instância segue um canal: stable ou test.' });
+  if (ref !== 'stable' && ref !== 'test') throw new HTTPException(400, { message: 'The instance follows a channel: stable or test.' });
   const { version: v } = await versionForLink(token, ref);
   const data = await prismZip({
     name: v.name,
@@ -1072,13 +1072,13 @@ api.get('/m/:token/:ref/prism.zip', async (c) => {
     settings: v.instance ?? {},
     manifestUrl: `${env.baseUrl}/api/m/${token}/${ref}/manifest.json`,
   });
-  const name = `${fileBase(v.name)}${ref === 'test' ? '-teste' : ''}-prism.zip`;
+  const name = `${fileBase(v.name)}${ref === 'test' ? '-testing' : ''}-prism.zip`;
   return c.body(data, 200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
 });
 
-// ---------------- Workbench Sync: modo desenvolvedor ----------------
+// ---------------- Workbench Sync: developer mode ----------------
 
-/** A chave de desenvolvedor do pack (só se existe e quando foi usada; a chave em si só vai no kit). */
+/** The pack's developer key (only whether it exists and when it was used; the key itself only goes in the kit). */
 api.get('/packs/:id/dev-key', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
@@ -1086,7 +1086,7 @@ api.get('/packs/:id/dev-key', async (c) => {
   return c.json(k ? { active: true, createdAt: k.created_at, lastUsedAt: k.last_used_at } : { active: false });
 });
 
-/** Gera uma chave nova (a anterior para de funcionar) e devolve o kit de desenvolvedor com ela. */
+/** Generates a new key (the previous one stops working) and returns the developer kit with it. */
 api.post('/packs/:id/dev-kit', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
@@ -1101,7 +1101,7 @@ api.post('/packs/:id/dev-kit', async (c) => {
   const dev: DevConfig = { pushUrl: `${env.baseUrl}/api/dev/push`, key, pack: row.name };
   const testUrl = `${env.baseUrl}/api/m/${row.share_token}/test/manifest.json`;
   if (c.req.query('format') === 'prism') {
-    // instância de desenvolvimento para o Prism: o rascunho atual (versão do MC, loader, recomendações) e a chave
+    // developer instance for Prism: the current draft (MC version, loader, recommendations) and the key
     const data = await prismZip({
       name: `${row.name} (dev)`,
       mcVersion: row.mc_version,
@@ -1115,7 +1115,7 @@ api.post('/packs/:id/dev-kit', async (c) => {
   }
   const zip = new JSZip();
   zip.file(`mods/${jar.name}`, jar.data);
-  // quem desenvolve segue o canal Teste (recebe toda versão nova)
+  // developers follow the Testing channel (they get every new version)
   zip.file(SYNC_CONFIG_PATH, JSON.stringify({ manifestUrl: `${env.baseUrl}/api/m/${row.share_token}/test/manifest.json` }, null, 2));
   zip.file(DEV_CONFIG_PATH, JSON.stringify(dev, null, 2));
   const data = await zip.generateAsync({ type: 'uint8array' });
@@ -1128,7 +1128,7 @@ api.post('/packs/:id/dev-kit', async (c) => {
   return c.body(data, 200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
 });
 
-/** Desliga o modo desenvolvedor: o kit baixado para de enviar. */
+/** Turns developer mode off: the downloaded kit stops sending. */
 api.delete('/packs/:id/dev-key', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
@@ -1137,57 +1137,57 @@ api.delete('/packs/:id/dev-key', async (c) => {
   return c.json({ ok: true });
 });
 
-/** Chamado pelo Workbench Sync no modo desenvolvedor: compara (e, com `apply`, grava) a lista de mods da instância no rascunho. */
+/** Called by Workbench Sync in developer mode: compares (and, with `apply`, saves) the instance's mod list to the draft. */
 api.post('/dev/push', async (c) => {
   const auth = c.req.header('authorization') ?? '';
   const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!key) throw new HTTPException(401, { message: 'Falta a chave de desenvolvedor.' });
+  if (!key) throw new HTTPException(401, { message: 'Developer key missing.' });
   const pack = await packForDevKey(key);
   return c.json(await devPush(pack, await c.req.json<DevPushRequest>()));
 });
 
 /**
- * Chamado pelo Workbench Sync no modo desenvolvedor antes de gravar: os configs que o servidor ainda não tem, em
- * lotes ({ blobs: [{ sha512, data (base64) }] }). Cada um só é guardado se o hash conferir.
+ * Called by Workbench Sync in developer mode before saving: the configs the server doesn't have yet, in
+ * batches ({ blobs: [{ sha512, data (base64) }] }). Each one is stored only if the hash matches.
  */
 const MAX_BLOB_BATCH = 16 * 1024 * 1024;
 api.post('/dev/blobs', async (c) => {
   const auth = c.req.header('authorization') ?? '';
   const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!key) throw new HTTPException(401, { message: 'Falta a chave de desenvolvedor.' });
+  if (!key) throw new HTTPException(401, { message: 'Developer key missing.' });
   await packForDevKey(key);
-  if (Number(c.req.header('content-length') ?? 0) > MAX_BLOB_BATCH * 1.4) throw new HTTPException(413, { message: 'Lote grande demais.' });
+  if (Number(c.req.header('content-length') ?? 0) > MAX_BLOB_BATCH * 1.4) throw new HTTPException(413, { message: 'Batch too big.' });
   const body = await c.req.json<{ blobs?: { sha512: string; data: string }[] }>();
   const blobs = Array.isArray(body.blobs) ? body.blobs : [];
   let total = 0;
   const bad: string[] = [];
   for (const b of blobs) {
-    if (!b || !validSha512(b.sha512) || typeof b.data !== 'string') throw new HTTPException(400, { message: 'Lote inválido.' });
+    if (!b || !validSha512(b.sha512) || typeof b.data !== 'string') throw new HTTPException(400, { message: 'Invalid batch.' });
     const data = Buffer.from(b.data, 'base64');
     total += data.length;
-    if (data.length > MAX_FILE_SIZE || total > MAX_BLOB_BATCH) throw new HTTPException(413, { message: 'Arquivo ou lote grande demais.' });
+    if (data.length > MAX_FILE_SIZE || total > MAX_BLOB_BATCH) throw new HTTPException(413, { message: 'File or batch too big.' });
     if (!(await putBlob(b.sha512, data))) bad.push(b.sha512);
   }
   if (bad.length) throw new HTTPException(400, { message: `${bad.length} arquivo(s) chegaram diferentes do hash informado.` });
   return c.json({ ok: true, stored: blobs.length });
 });
 
-/** Chamado pelo Workbench Sync no modo desenvolvedor: o .jar de um mod próprio (corpo = o arquivo, até 50 MB). */
+/** Called by Workbench Sync in developer mode: the .jar of a custom mod (body = the file, up to 50 MB). */
 api.put('/dev/blobs/:sha512', async (c) => {
   const auth = c.req.header('authorization') ?? '';
   const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!key) throw new HTTPException(401, { message: 'Falta a chave de desenvolvedor.' });
+  if (!key) throw new HTTPException(401, { message: 'Developer key missing.' });
   await packForDevKey(key);
   const sha512 = c.req.param('sha512');
-  if (!validSha512(sha512)) throw new HTTPException(400, { message: 'Hash inválido.' });
-  if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: 'Arquivo grande demais.' });
+  if (!validSha512(sha512)) throw new HTTPException(400, { message: 'Invalid hash.' });
+  if (Number(c.req.header('content-length') ?? 0) > MAX_OWN_JAR) throw new HTTPException(413, { message: 'File too big.' });
   const data = new Uint8Array(await c.req.arrayBuffer());
-  if (data.length > MAX_OWN_JAR) throw new HTTPException(413, { message: 'Arquivo grande demais.' });
+  if (data.length > MAX_OWN_JAR) throw new HTTPException(413, { message: 'File too big.' });
   if (!(await putBlob(sha512, data))) throw new HTTPException(400, { message: 'O arquivo chegou diferente do hash informado.' });
   return c.json({ ok: true });
 });
 
-// ---------------- editores e atividade ----------------
+// ---------------- editors and activity ----------------
 
 api.get('/packs/:id/members', async (c) => {
   const row = await packAccess(c);
@@ -1206,7 +1206,7 @@ api.get('/packs/:id/members', async (c) => {
   return c.json(out);
 });
 
-/** Gera outro link de convite (o anterior para de funcionar). */
+/** Generates another invitation link (the previous one stops working). */
 api.post('/packs/:id/invite', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c, 'owner');
@@ -1216,7 +1216,7 @@ api.post('/packs/:id/invite', async (c) => {
   return c.json({ invite });
 });
 
-/** Desliga os convites (quem já entrou continua editando). */
+/** Turns invitations off (whoever already joined keeps editing). */
 api.delete('/packs/:id/invite', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c, 'owner');
@@ -1234,11 +1234,11 @@ async function packForInvite(token: string) {
         .where('pack.invite_token', '=', token)
         .executeTakeFirst()
     : undefined;
-  if (!row) throw new HTTPException(404, { message: 'Convite inválido ou desligado. Peça um link novo para o dono do pack.' });
+  if (!row) throw new HTTPException(404, { message: 'Invalid or disabled invitation. Ask the pack owner for a new link.' });
   return row;
 }
 
-/** O que o convite oferece (para a página de aceitar). */
+/** What the invitation offers (for the accept page). */
 api.get('/invites/:token', async (c) => {
   const user = requireUser(c);
   const row = await packForInvite(c.req.param('token'));
@@ -1255,15 +1255,15 @@ api.post('/invites/:token/accept', async (c) => {
   return c.json({ packId: row.id });
 });
 
-/** O dono tira um editor, ou o editor sai do pack. A chave de desenvolvedor dele para de funcionar. */
+/** The owner removes an editor, or the editor leaves the pack. Their developer key stops working. */
 api.delete('/packs/:id/members/:userId', async (c) => {
   const user = requireUser(c);
   const row = await packAccess(c);
   const target = c.req.param('userId');
-  if (target === row.user_id) throw new HTTPException(400, { message: 'O dono não sai do próprio pack.' });
-  if (row.role !== 'owner' && target !== user.id) throw new HTTPException(403, { message: 'Só o dono do pack tira editores.' });
+  if (target === row.user_id) throw new HTTPException(400, { message: "The owner can't leave their own pack." });
+  if (row.role !== 'owner' && target !== user.id) throw new HTTPException(403, { message: 'Only the pack owner removes editors.' });
   const gone = await db.deleteFrom('pack_member').where('pack_id', '=', row.id).where('user_id', '=', target).executeTakeFirst();
-  if (!Number(gone.numDeletedRows)) throw new HTTPException(404, { message: 'Essa pessoa não edita este pack.' });
+  if (!Number(gone.numDeletedRows)) throw new HTTPException(404, { message: "That person doesn't edit this pack." });
   await db.deleteFrom('pack_dev_key').where('pack_id', '=', row.id).where('user_id', '=', target).execute();
   await db.deleteFrom('pack_dev_base').where('pack_id', '=', row.id).where('user_id', '=', target).execute();
   const name = (await userNames([target])).get(target) ?? '';
@@ -1271,7 +1271,7 @@ api.delete('/packs/:id/members/:userId', async (c) => {
   return c.json({ ok: true });
 });
 
-/** Registro de atividade do pack (mais novo primeiro). */
+/** Pack activity log (newest first). */
 api.get('/packs/:id/activity', async (c) => {
   const row = await packAccess(c);
   const before = Number(c.req.query('before') ?? 0);
@@ -1287,13 +1287,13 @@ api.get('/packs/:id/activity', async (c) => {
   return c.json(out);
 });
 
-/** Só o mod (para quem prefere colar o link quando o mod pedir). */
+/** Just the mod (for those who prefer pasting the link when the mod asks for it). */
 api.get('/sync/workbench-sync.jar', async (c) => {
   const jar = await syncJar();
   return c.body(jar.data, 200, { 'Content-Type': 'application/java-archive', 'Content-Disposition': `attachment; filename="${jar.name}"` });
 });
 
-// ---------------- administração ----------------
+// ---------------- administration ----------------
 
 api.get('/admin/audit', async (c) => {
   requireMod(c);
@@ -1317,8 +1317,8 @@ api.patch('/admin/users/:id', async (c) => {
   const u = requireUser(c);
   if (u.role !== 'admin') throw new HTTPException(403, { message: 'Apenas admins.' });
   const { role } = await c.req.json<{ role: string }>();
-  if (!['user', 'moderator', 'admin'].includes(role)) throw new HTTPException(400, { message: 'Papel inválido.' });
-  if (c.req.param('id') === u.id && role !== 'admin') throw new HTTPException(400, { message: 'Você não pode remover seu próprio acesso de admin.' });
+  if (!['user', 'moderator', 'admin'].includes(role)) throw new HTTPException(400, { message: 'Invalid role.' });
+  if (c.req.param('id') === u.id && role !== 'admin') throw new HTTPException(400, { message: "You can't remove your own admin access." });
   await db.updateTable('user').set({ role }).where('id', '=', c.req.param('id')).execute();
   await audit(u.id, 'user.role', 'user', c.req.param('id'), { role });
   return c.json({ ok: true });

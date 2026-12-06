@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActionIcon, AppShell, Avatar, Badge, Box, Burger, Button, Group, Menu, NavLink, Stack, Text, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconChevronUp, IconLogin2, IconLogout, IconMap2, IconPackages, IconSearch, IconTags } from '@tabler/icons-react';
+import { IconCheck, IconChevronUp, IconLanguage, IconLogin2, IconLogout, IconMap2, IconPackages, IconSearch, IconTags } from '@tabler/icons-react';
 import { go, useRoute } from './lib/router';
 import { CatalogPage } from './pages/Catalog';
 import { TagsPage } from './pages/Tags';
@@ -13,33 +14,35 @@ import { PackBuilderPage, PacksPage } from './pages/Packs';
 import { RoadmapPage } from './pages/Roadmap';
 import { JoinPage } from './pages/Join';
 import { BrandMark } from './components/ui';
+import { LANGUAGES, setLanguage, type Language } from './i18n';
 
 const NAV = [
   {
-    group: 'Explorar',
+    group: 'explore',
     items: [
-      { path: 'catalog', label: 'Catálogo', hint: 'Buscar mods', icon: IconSearch },
-      { path: 'tags', label: 'Tags', hint: 'Taxonomia da comunidade', icon: IconTags },
+      { path: 'catalog', icon: IconSearch },
+      { path: 'tags', icon: IconTags },
     ],
   },
-  { group: 'Meu espaço', items: [{ path: 'packs', label: 'Modpacks', hint: 'Montar e exportar', icon: IconPackages }] },
-  { group: 'Projeto', items: [{ path: 'roadmap', label: 'Roadmap', hint: 'O que vem por aí', icon: IconMap2 }] },
-];
+  { group: 'mine', items: [{ path: 'packs', icon: IconPackages }] },
+  { group: 'project', items: [{ path: 'roadmap', icon: IconMap2 }] },
+] as const;
 
 export default function App() {
+  const { t, i18n } = useTranslation();
   const [page = 'catalog', arg, sub] = useRoute();
   const { user, loading } = useCurrentUser();
   const [navOpen, nav] = useDisclosure(false);
-  // votos "meus" e packs mudam com a sessão: recarrega
+  // "my" votes and packs change with the session: reload
   useEffect(() => {
     resetCommunity();
     resetPacks();
   }, [user?.id]);
-  // o grafo agora fica dentro do pack: links antigos (#/graph/pack:<id>) vão para lá
+  // the graph now lives inside the pack: old links (#/graph/pack:<id>) go there
   useEffect(() => {
     if (page === 'graph') go(arg?.startsWith('pack:') ? `packs/${arg.slice(5)}/graph` : 'packs');
   }, [page, arg]);
-  // no celular, fecha o menu ao navegar
+  // on phones, close the menu when navigating
   useEffect(() => nav.close(), [page, arg]); // eslint-disable-line react-hooks/exhaustive-deps
   const { packs } = usePacks();
   const counts: Record<string, number | undefined> = { packs: user ? packs?.length : undefined };
@@ -49,9 +52,9 @@ export default function App() {
       <AppShell.Header hiddenFrom="sm" px="md">
         <Group h="100%" justify="space-between">
           <Group gap="sm">
-            <Burger opened={navOpen} onClick={nav.toggle} size="sm" aria-label="Abrir menu" />
+            <Burger opened={navOpen} onClick={nav.toggle} size="sm" aria-label={t('nav.openMenu')} />
             <BrandMark size={22} />
-            <Text fw={700}>Modpack Workbench</Text>
+            <Text fw={700}>{t('common.appName')}</Text>
           </Group>
         </Group>
       </AppShell.Header>
@@ -63,10 +66,10 @@ export default function App() {
               <BrandMark />
               <Box>
                 <Text fw={800} lh={1.1}>
-                  Modpack Workbench
+                  {t('common.appName')}
                 </Text>
                 <Text size="xs" c="dimmed">
-                  monte seus modpacks
+                  {t('common.tagline')}
                 </Text>
               </Box>
             </Group>
@@ -78,7 +81,7 @@ export default function App() {
             {NAV.map((g) => (
               <Box key={g.group}>
                 <Text size="xs" fw={700} c="dimmed" tt="uppercase" px={10} mb={6} style={{ letterSpacing: '.06em' }}>
-                  {g.group}
+                  {t(`nav.groups.${g.group}`)}
                 </Text>
                 <Stack gap={2}>
                   {g.items.map((n) => {
@@ -87,7 +90,7 @@ export default function App() {
                       <NavLink
                         key={n.path}
                         href={`#/${n.path}`}
-                        label={n.label}
+                        label={t(`nav.${n.path}`)}
                         active={page === n.path || (n.path === 'tags' && page === 'features')}
                         leftSection={<Icon size={18} stroke={1.7} />}
                         className="nav-item"
@@ -119,7 +122,7 @@ export default function App() {
                         {user.name}
                       </Text>
                       <Text size="xs" c="dimmed" truncate>
-                        {user.role === 'admin' ? 'Administrador' : user.role === 'moderator' ? 'Moderador' : user.email}
+                        {user.role === 'admin' ? t('nav.roles.admin') : user.role === 'moderator' ? t('nav.roles.moderator') : user.email}
                       </Text>
                     </Box>
                     <ActionIcon component="span" variant="subtle" color="gray" size="sm">
@@ -130,21 +133,37 @@ export default function App() {
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>{user.email}</Menu.Label>
+                {Object.keys(LANGUAGES).length > 1 && (
+                  <>
+                    <Menu.Label>
+                      <Group gap={4}>
+                        <IconLanguage size={12} />
+                        {t('common.language')}
+                      </Group>
+                    </Menu.Label>
+                    {(Object.entries(LANGUAGES) as [Language, (typeof LANGUAGES)[Language]][]).map(([code, l]) => (
+                      <Menu.Item key={code} onClick={() => setLanguage(code)} rightSection={i18n.language === code ? <IconCheck size={14} /> : null}>
+                        {l.label}
+                      </Menu.Item>
+                    ))}
+                    <Menu.Divider />
+                  </>
+                )}
                 <Menu.Item leftSection={<IconLogout size={16} />} color="red" onClick={() => authClient.signOut()}>
-                  Sair
+                  {t('nav.signOut')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
           ) : (
             <Box className="login-box" p="md">
               <Text size="sm" fw={600}>
-                Entre na sua conta
+                {t('nav.signInTitle')}
               </Text>
               <Text size="xs" c="dimmed" mb="sm">
-                Para montar packs e votar nas tags.
+                {t('nav.signInHint')}
               </Text>
               <Button fullWidth leftSection={<IconLogin2 size={16} />} onClick={goLogin}>
-                Entrar
+                {t('nav.signIn')}
               </Button>
             </Box>
           )}

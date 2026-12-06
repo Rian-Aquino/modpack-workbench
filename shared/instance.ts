@@ -1,23 +1,23 @@
 /**
- * Recomendações do pack para a instância do launcher: memória e argumentos Java. O zip do Prism nasce com elas;
- * nas atualizações o Workbench Sync só compara e avisa (o launcher guarda a configuração da instância).
+ * The pack's recommendations for the launcher instance: memory and Java arguments. The Prism zip starts with them;
+ * on updates Workbench Sync only compares and warns (the launcher keeps the instance settings).
  */
 
 import type { Loader } from './mods.ts';
 
 export interface InstanceSettings {
-  /** Memória máxima recomendada, em MB (0 ou ausente = sem recomendação) */
+  /** Recommended maximum memory, in MB (0 or missing = no recommendation) */
   memoryMb?: number;
-  /** Abaixo disso o pack não roda direito, em MB */
+  /** Below this the pack doesn't run properly, in MB */
   minMemoryMb?: number;
-  /** Argumentos Java extras (ex.: flags do coletor de lixo) */
+  /** Extra Java arguments (e.g. garbage collector flags) */
   javaArgs?: string;
 }
 
 export const MAX_MEMORY_MB = 64 * 1024;
 export const MAX_JAVA_ARGS = 1000;
 
-/** Normaliza o que veio do site: números inteiros dentro dos limites, argumentos numa linha só. */
+/** Normalizes what came from the site: integers within the limits, arguments on a single line. */
 export function cleanInstanceSettings(s: unknown): InstanceSettings {
   const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
   const mem = (v: unknown) => {
@@ -43,9 +43,9 @@ export function cleanInstanceSettings(s: unknown): InstanceSettings {
 export const sameInstanceSettings = (a: InstanceSettings = {}, b: InstanceSettings = {}) =>
   (a.memoryMb ?? 0) === (b.memoryMb ?? 0) && (a.minMemoryMb ?? 0) === (b.minMemoryMb ?? 0) && (a.javaArgs ?? '') === (b.javaArgs ?? '');
 
-export const gb = (mb?: number) => (mb ? `${(mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} GB` : '—');
+export const gb = (mb?: number) => (mb ? `${(mb / 1024).toLocaleString('en', { maximumFractionDigits: 1 })} GB` : '—');
 
-/** Componente do loader no mmc-pack.json do Prism/MultiMC */
+/** Loader component in Prism/MultiMC's mmc-pack.json */
 export const PRISM_LOADER_UID: Record<Loader, string> = {
   neoforge: 'net.neoforged',
   forge: 'net.minecraftforge',
@@ -53,13 +53,13 @@ export const PRISM_LOADER_UID: Record<Loader, string> = {
   quilt: 'org.quiltmc.quilt-loader',
 };
 
-/** Comando de pré-lançamento do Prism: roda o Workbench Sync (fora de mods/) antes de o jogo abrir. */
+/** Prism pre-launch command: runs Workbench Sync (outside mods/) before the game opens. */
 export const prelaunchCommand = (link?: string) => `"$INST_JAVA" -jar "$INST_MC_DIR/workbench-sync.jar" prelaunch "$INST_MC_DIR" "$INST_DIR"${link ? ` "${link}"` : ''}`;
 
-/** Valor no formato .cfg do Qt: entre aspas (com escapes) quando precisa. */
+/** Value in Qt's .cfg format: quoted (with escapes) when needed. */
 const qtValue = (v: string) => (/^[\w./:$@+-]*$/.test(v) ? v : `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
 
-/** instance.cfg e mmc-pack.json de uma instância do Prism com o pack. */
+/** instance.cfg and mmc-pack.json of a Prism instance with the pack. */
 export function prismInstanceFiles(o: { name: string; mcVersion: string; loader: Loader; loaderVersion: string; settings: InstanceSettings }) {
   const cfg: [string, string][] = [
     ['ConfigVersion', '1.3'],

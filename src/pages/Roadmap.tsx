@@ -1,10 +1,12 @@
+import { useTranslation } from 'react-i18next';
 import { Card, Group, Progress, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import { IconCheck } from '@tabler/icons-react';
 import roadmap from '../../ROADMAP.md?raw';
 import { Page, PageHeader } from '../components/ui';
 
-/** Renderizador mínimo do ROADMAP.md (títulos e listas de tarefas). */
+/** Minimal ROADMAP.md renderer (headings and task lists). */
 export function RoadmapPage() {
+  const { t } = useTranslation();
   const sections: { title: string; items: { done: boolean; text: string }[] }[] = [];
   for (const line of roadmap.split('\n')) {
     const h = line.match(/^##\s+(.*)/);
@@ -14,7 +16,7 @@ export function RoadmapPage() {
   }
   return (
     <Page>
-      <PageHeader title="Roadmap" description="O que já existe e o que vem por aí. Editável em ROADMAP.md." />
+      <PageHeader title={t('pages.roadmap.title')} description={t('pages.roadmap.description')} />
       <SimpleGrid cols={{ base: 1, md: 2 }}>
         {sections.map((s) => (
           <Card key={s.title}>

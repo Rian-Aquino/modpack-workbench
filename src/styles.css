@@ -1,4 +1,4 @@
-/* O visual vem do Mantine (src/theme.ts). Aqui ficam só ajustes que não têm componente pronto. */
+/* The look comes from Mantine (src/theme.ts). Only tweaks with no ready-made component live here. */
 
 body {
   background:
@@ -7,7 +7,7 @@ body {
   background-attachment: fixed;
 }
 
-/* ---------- moldura do app ---------- */
+/* ---------- app frame ---------- */
 .app-navbar {
   background: rgba(12, 14, 17, 0.72);
   backdrop-filter: blur(10px);
@@ -40,7 +40,7 @@ body {
   background: linear-gradient(160deg, rgba(95, 176, 60, 0.14), transparent 60%), var(--mantine-color-dark-6);
 }
 
-/* bloquinho de grama (marca) */
+/* little grass block (logo) */
 .brand-mark {
   flex-shrink: 0;
   border-radius: 6px;
@@ -48,7 +48,7 @@ body {
   box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.25), 0 4px 14px rgba(95, 176, 60, 0.25);
 }
 
-/* ---------- cartões e listas ---------- */
+/* ---------- cards and lists ---------- */
 .hover-card {
   transition: border-color 120ms, background 120ms, transform 120ms;
 }
@@ -89,13 +89,13 @@ body {
   top: 16px;
 }
 
-/* opção destacada nas listas de busca: fundo discreto (o texto pode ter a cor da tag) */
+/* highlighted option in search lists: subtle background (the text may carry the tag color) */
 .mantine-Combobox-option[data-combobox-selected] {
   background: var(--mantine-color-dark-5);
   color: inherit;
 }
 
-/* ---------- grafo (cytoscape) ---------- */
+/* ---------- graph (cytoscape) ---------- */
 .graph-wrap {
   height: calc(100vh - 210px);
   min-height: 420px;

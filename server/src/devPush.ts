@@ -12,14 +12,14 @@ import { missingBlobs } from './blobs.ts';
 import { DRAFT_ACTIONS, packRole, userNames } from './packAccess.ts';
 
 /**
- * Modo desenvolvedor do Workbench Sync (veja shared/devPush.ts): chaves e o envio da lista de mods e configs de
- * uma instância para o rascunho do pack, juntando com o que outros editores mudaram.
+ * Workbench Sync developer mode (see shared/devPush.ts): keys, and pushing the list of mods and configs from
+ * an instance to the pack's draft, merging it with what other editors changed.
  */
 
 export const newDevKey = () => `wbdev_${randomBytes(24).toString('base64url')}`;
 export const hashDevKey = (key: string) => createHash('sha256').update(key).digest('hex');
 
-/** O pack e quem é dono da chave (a chave só vale enquanto a pessoa for dona ou editora do pack). */
+/** The pack and the key's owner (the key only works while that person is the owner or an editor of the pack). */
 export async function packForDevKey(key: string) {
   const row = await db
     .selectFrom('pack_dev_key')
@@ -28,7 +28,7 @@ export async function packForDevKey(key: string) {
     .select(['pack_dev_key.user_id as key_user'])
     .where('pack_dev_key.key_hash', '=', hashDevKey(key))
     .executeTakeFirst();
-  if (!row || !(await packRole(row, row.key_user))) throw new HTTPException(401, { message: 'Chave de desenvolvedor inválida ou revogada. Baixe a instância de desenvolvedor de novo no site.' });
+  if (!row || !(await packRole(row, row.key_user))) throw new HTTPException(401, { message: 'Invalid or revoked developer key. Download the developer instance again from the site.' });
   await db.updateTable('pack_dev_key').set({ last_used_at: Date.now() }).where('pack_id', '=', row.id).where('user_id', '=', row.key_user).execute();
   return row;
 }
@@ -45,7 +45,7 @@ const cleanMeta = (m: unknown): JarMeta | undefined => {
 
 function validJars(body: DevPushRequest): DevJar[] {
   const jars = Array.isArray(body.jars) ? body.jars : [];
-  if (jars.length > MAX_JARS) throw new HTTPException(400, { message: `Mods demais (máx. ${MAX_JARS}).` });
+  if (jars.length > MAX_JARS) throw new HTTPException(400, { message: `Too many mods (max. ${MAX_JARS}).` });
   return jars.map((j) => {
     const ok =
       j &&
@@ -56,14 +56,14 @@ function validJars(body: DevPushRequest): DevJar[] {
       Number.isInteger(j.fingerprint) &&
       j.fingerprint >= 0 &&
       j.fingerprint <= 0xffffffff;
-    if (!ok) throw new HTTPException(400, { message: 'Lista de arquivos inválida.' });
+    if (!ok) throw new HTTPException(400, { message: 'Invalid file list.' });
     return { name: j.name, size: j.size, sha1: j.sha1, sha512: j.sha512, fingerprint: j.fingerprint, meta: cleanMeta(j.meta) };
   });
 }
 
 type PackRow = Awaited<ReturnType<typeof packForDevKey>>;
 
-/** Os configs que a instância mandou, sem os ignorados. undefined = a instância não mandou configs (mod antigo). */
+/** The configs the instance sent, minus the ignored ones. undefined = the instance sent no configs (old mod). */
 function instanceFiles(body: DevPushRequest, ignored: string[]): { files: PackFile[]; skipped: number } | undefined {
   if (body.files === undefined) return undefined;
   const problem = checkFileList(body.files);
@@ -74,8 +74,8 @@ function instanceFiles(body: DevPushRequest, ignored: string[]): { files: PackFi
 }
 
 /**
- * Retrato do que importa para juntar mudanças. Mods do catálogo: modId → versão (`*` = sem versão fixada no
- * rascunho); mods próprios: id → sha512 do .jar; configs: caminho → sha512.
+ * Snapshot of what matters for merging changes. Catalog mods: modId → version (`*` = no version pinned in the
+ * draft); custom mods: id → sha512 of the .jar; configs: path → sha512.
  */
 interface DevSnapshot {
   mods: Record<string, string>;
@@ -98,9 +98,9 @@ function versionSnapshot(v: { mods: string; files: string; mc_version: string; l
 }
 
 /**
- * Compara a instância com o rascunho do pack e, com `apply`, grava. Só o que a instância mudou desde a base
- * (o último envio deste editor, ou a versão publicada que ela instalou) entra no rascunho; o resto do rascunho
- * (inclusive o que outros editores fizeram) fica. Sem base nenhuma, o rascunho fica igual à instância.
+ * Compares the instance with the pack's draft and, with `apply`, saves. Only what the instance changed since the base
+ * (this editor's last push, or the published version it installed) goes into the draft; the rest of the draft
+ * (including what other editors did) stays. With no base at all, the draft becomes the same as the instance.
  */
 export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevPushResult> {
   const userId = pack.key_user;
@@ -109,7 +109,7 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
   try {
     identified = await identifyJars(jars);
   } catch (e) {
-    throw new HTTPException(502, { message: `Não deu para identificar os mods: ${(e as Error).message}` });
+    throw new HTTPException(502, { message: `Couldn't identify the mods: ${(e as Error).message}` });
   }
   const jarBySha = new Map(jars.map((j) => [j.sha512, j]));
 
@@ -120,7 +120,7 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
   const inDraft = new Set(draftIds);
   const warnings: string[] = [];
 
-  // cada .jar vira um mod do catálogo; se as duas plataformas conhecem, vale a que o rascunho já usa (senão, o Modrinth)
+  // each .jar becomes a catalog mod; if both platforms know it, the one the draft already uses wins (otherwise, Modrinth)
   const chosen = new Map<string, { version: ModVersion; jar: string }>();
   const unidentified: DevJar[] = [];
   for (const { jar, modrinth, curseforge } of identified) {
@@ -132,13 +132,13 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
     const v = options.find((o) => inDraft.has(o.modId)) ?? options[0];
     const dup = chosen.get(v.modId);
     if (dup) {
-      warnings.push(`${dup.jar} e ${jar.name} são o mesmo mod; só o primeiro vai para o pack.`);
+      warnings.push(`${dup.jar} and ${jar.name} are the same mod; only the first one goes into the pack.`);
       continue;
     }
     chosen.set(v.modId, { version: v, jar: jar.name });
   }
 
-  // .jar que nenhuma plataforma conhece: mods próprios (reconhece atualização pelo ID do mod ou pelo nome do arquivo)
+  // .jar files no platform knows: custom mods (an update is recognized by the mod ID or by the file name)
   const instOwn = new Map<string, { mod: OwnMod; jar: DevJar }>();
   const taken = new Set(draftOwn.map((m) => m.id));
   const tooBig: string[] = [];
@@ -149,7 +149,7 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
     }
     const existing = matchOwnMod(draftOwn, jar);
     if (existing && instOwn.has(existing.id)) {
-      warnings.push(`${instOwn.get(existing.id)!.jar.name} e ${jar.name} parecem ser o mesmo mod próprio; só o primeiro vai para o pack.`);
+      warnings.push(`${instOwn.get(existing.id)!.jar.name} and ${jar.name} look like the same custom mod; only the first one goes into the pack.`);
       continue;
     }
     const { mod, warning } = ownModFromJar(jar, existing, taken);
@@ -157,9 +157,9 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
     if (warning) warnings.push(warning);
     instOwn.set(mod.id, { mod, jar });
   }
-  if (tooBig.length) warnings.push(`Passam de ${MAX_OWN_JAR / 1024 / 1024} MB e ficam de fora do pack: ${tooBig.join(', ')}.`);
+  if (tooBig.length) warnings.push(`Over ${MAX_OWN_JAR / 1024 / 1024} MB, left out of the pack: ${tooBig.join(', ')}.`);
 
-  // base: o que esta instância mandou por último (se ela não instalou outra versão depois) ou a versão que ela tem
+  // base: what this instance sent last (if it didn't install another version since) or the version it has
   const baseVersionId = String(body.baseVersionId ?? '');
   const stored = await db.selectFrom('pack_dev_base').selectAll().where('pack_id', '=', pack.id).where('user_id', '=', userId).executeTakeFirst();
   let base: DevSnapshot | null = null;
@@ -201,7 +201,7 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
   };
   const b = base ?? draft;
 
-  // nomes e números de versão, para a lista e os conflitos
+  // names and version numbers, for the list and the conflicts
   const latest = await db.selectFrom('pack_version').select(['id', 'number', 'mods']).where('pack_id', '=', pack.id).orderBy('created_at', 'desc').limit(1).executeTakeFirst();
   const published = new Map((latest ? (JSON.parse(latest.mods) as PackVersionMod[]) : []).map((m) => [m.modId, m]));
   const catalogIds = [...new Set([...Object.keys(draft.mods), ...Object.keys(inst.mods), ...Object.keys(b.mods)])].filter((id) => !isOwnModId(id));
@@ -213,20 +213,20 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
   try {
     for (const v of await getVersionsById(versionIds.filter((id) => !versions.has(id)))) versions.set(v.id, v);
   } catch {
-    // sem os números antigos, mostra o que tiver
+    // without the old numbers, shows whatever there is
   }
   const ownBySha = new Map([...draftOwn, ...[...instOwn.values()].map((x) => x.mod)].map((m) => [m.file.sha512, m]));
   const label = (id: string, v: string | undefined) => {
     if (v === undefined) return '';
-    if (v === AUTO) return 'versão automática';
+    if (v === AUTO) return 'automatic version';
     if (isOwnModId(id)) {
       const m = ownBySha.get(v);
-      return m ? m.version || m.file.filename : 'outro arquivo';
+      return m ? m.version || m.file.filename : 'another file';
     }
-    return versions.get(v)?.versionNumber ?? (published.get(id)?.versionId === v ? published.get(id)!.versionNumber : 'outra versão');
+    return versions.get(v)?.versionNumber ?? (published.get(id)?.versionId === v ? published.get(id)!.versionNumber : 'another version');
   };
 
-  // junta: muda o que a instância mudou desde a base; o que só o rascunho mudou fica; os dois mudaram = conflito
+  // merge: changes what the instance changed since the base; what only the draft changed stays; both changed = conflict
   const keep = new Set(Array.isArray(body.keepDraft) ? body.keepDraft.filter((k) => typeof k === 'string') : []);
   const conflicts: DevConflict[] = [];
   const pick = (key: string, conflictName: string, bv: string | undefined, iv: string | undefined, dv: string | undefined, show: (v: string | undefined) => string) => {
@@ -238,7 +238,7 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
   const merged = (kind: 'mod' | 'file', bm: Record<string, string>, im: Record<string, string>, dm: Record<string, string>) => {
     const out: Record<string, string> = {};
     for (const k of new Set([...Object.keys(dm), ...Object.keys(bm), ...Object.keys(im)])) {
-      const r = kind === 'mod' ? pick(`mod:${k}`, name(k), bm[k], im[k], dm[k], (v) => label(k, v)) : pick(`file:${k}`, k, bm[k], im[k], dm[k], (v) => (v === undefined ? '' : 'outro conteúdo'));
+      const r = kind === 'mod' ? pick(`mod:${k}`, name(k), bm[k], im[k], dm[k], (v) => label(k, v)) : pick(`file:${k}`, k, bm[k], im[k], dm[k], (v) => (v === undefined ? '' : 'different content'));
       if (r !== undefined) out[k] = r;
     }
     return out;
@@ -247,10 +247,10 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
     mods: merged('mod', b.mods, inst.mods, draft.mods),
     files: merged('file', b.files, inst.files, draft.files),
     mc: pick('mc', 'Minecraft', b.mc, inst.mc, draft.mc, (v) => v ?? '') ?? draft.mc,
-    loaderVersion: pick('loaderVersion', `Versão do ${pack.loader}`, b.loaderVersion, inst.loaderVersion, draft.loaderVersion, (v) => v || 'sem versão') ?? draft.loaderVersion,
+    loaderVersion: pick('loaderVersion', `${pack.loader} version`, b.loaderVersion, inst.loaderVersion, draft.loaderVersion, (v) => v || 'no version') ?? draft.loaderVersion,
   };
 
-  // o que muda no rascunho
+  // what changes in the draft
   const added: DevPushResult['added'] = [];
   const updated: DevPushResult['updated'] = [];
   const removed: DevPushResult['removed'] = [];
@@ -272,7 +272,7 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
   const loaderVersion: [string, string] | undefined = res.loaderVersion !== pack.loader_version ? [pack.loader_version, res.loaderVersion] : undefined;
   const changed = !!(added.length || removed.length || updated.length || mc || loaderVersion || filesDiffSize(files));
 
-  // rascunho novo
+  // new draft
   const modIds = [...draftIds.filter((id) => id in res.mods), ...added.filter((a) => a.source !== 'own').map((a) => a.modId)];
   const pinned: Record<string, string> = {};
   for (const id of modIds) {
@@ -296,18 +296,18 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
     ...ownMods.filter((m) => m.delivery === 'upload' && fromInstance.has(m.file.sha512)).map((m) => m.file.sha512),
   ]);
 
-  // avisos
-  if (body.loader && body.loader !== pack.loader) warnings.unshift(`Esta instância usa ${body.loader}, e o pack é de ${pack.loader}. O loader do pack não muda pela instância.`);
+  // warnings
+  if (body.loader && body.loader !== pack.loader) warnings.unshift(`This instance uses ${body.loader}, and the pack is for ${pack.loader}. The instance doesn't change the pack's loader.`);
   if (latest && latest.id !== baseVersionId)
     warnings.unshift(
       base
-        ? `O site já tem a versão ${latest.number}, que esta instância ainda não instalou. O que mudou nela continua no rascunho.`
-        : `Esta instância não está em nenhuma versão publicada do pack (a mais nova é a ${latest.number}): enviando, o rascunho fica igual à instância. Confira a lista.`,
+        ? `The site already has version ${latest.number}, which this instance hasn't installed yet. What changed in it stays in the draft.`
+        : `This instance is not on any published version of the pack (the newest is ${latest.number}): if you send, the draft becomes the same as the instance. Check the list.`,
     );
   const newOwn = added.filter((a) => a.source === 'own').length;
   if (newOwn)
     warnings.push(
-      `${newOwn === 1 ? '1 arquivo não está' : `${newOwn} arquivos não estão`} no Modrinth nem no CurseForge e ${newOwn === 1 ? 'entra' : 'entram'} como mod próprio: o .jar vai para o servidor do site. Dá para trocar por um link ou deixar o jogador colocar à mão no site.`,
+      `${newOwn === 1 ? '1 file is' : `${newOwn} files are`} on neither Modrinth nor CurseForge and ${newOwn === 1 ? 'goes' : 'go'} in as a custom mod: the .jar goes to the site's server. On the site you can switch to a link or let players place it by hand.`,
     );
   let others: string[] = [];
   if (base) {
@@ -325,11 +325,11 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
     others = [...(await userNames(ids)).values()].sort((x, y) => x.localeCompare(y));
   }
   if (conflicts.length)
-    warnings.push(`${conflicts.length === 1 ? '1 coisa mudou' : `${conflicts.length} coisas mudaram`} aqui e no rascunho de jeitos diferentes. Sem escolha, vale o que está nesta instância.`);
+    warnings.push(`${conflicts.length === 1 ? '1 thing changed' : `${conflicts.length} things changed`} here and in the draft in different ways. With no choice, what is in this instance wins.`);
 
   let applied = false;
   if (body.apply && changed) {
-    if (missing.length) throw new HTTPException(409, { message: `Faltam ${missing.length} arquivo(s) no servidor. Tente enviar de novo.` });
+    if (missing.length) throw new HTTPException(409, { message: `${missing.length} file(s) missing on the server. Try sending again.` });
     await db
       .updateTable('pack')
       .set({
@@ -351,12 +351,12 @@ export async function devPush(pack: PackRow, body: DevPushRequest): Promise<DevP
       conflicts: conflicts.length,
       files: filesDiffSize(files),
     });
-    // deixa as versões prontas para o montador e a publicação
+    // gets the versions ready for the builder and for publishing
     void syncVersions(modIds).catch(() => {});
     applied = true;
   }
   if (body.apply) {
-    // a partir de agora, a base deste editor é o que a instância tem
+    // from now on, this editor's base is what the instance has
     const now = Date.now();
     const snapshot = JSON.stringify(inst);
     await db

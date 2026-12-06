@@ -1,9 +1,9 @@
 import { ENV_SIDES, type DepType, type KnownEnv, type SideSupport } from '../../shared/mods.ts';
 
-/** Cliente da API do Modrinth usado pelo servidor (com limite de concorrência e espera em 429). */
+/** Modrinth API client used by the server (with a concurrency limit and backoff on 429). */
 
 const API = 'https://api.modrinth.com/v2';
-// O Modrinth pede um User-Agent que identifique o app.
+// Modrinth asks for a User-Agent that identifies the app.
 const USER_AGENT = 'modpack-workbench/0.2 (self-hosted)';
 
 const MAX_CONCURRENT = 4;
@@ -40,7 +40,7 @@ async function get<T>(path: string, body?: unknown): Promise<T> {
       pausedUntil = Date.now() + Math.max(1, reset) * 1000;
       continue;
     }
-    if (!res.ok) throw new Error(`Modrinth respondeu ${res.status} em ${path.split('?')[0]}`);
+    if (!res.ok) throw new Error(`Modrinth answered ${res.status} on ${path.split('?')[0]}`);
     const remaining = Number(res.headers.get('X-Ratelimit-Remaining') ?? '100');
     if (remaining < 10) pausedUntil = Date.now() + Number(res.headers.get('X-Ratelimit-Reset') ?? '5') * 1000;
     return (await res.json()) as T;
@@ -94,7 +94,7 @@ const enc = (v: unknown) => encodeURIComponent(JSON.stringify(v));
 let gameVersionCache: { at: number; list: string[] } | null = null;
 
 export const modrinth = {
-  /** Aceita IDs e/ou slugs, em lotes de 100. Os que não existem são ignorados. */
+  /** Accepts IDs and/or slugs, in batches of 100. Those that don't exist are ignored. */
   async projects(idsOrSlugs: string[]): Promise<MrProject[]> {
     const out: MrProject[] = [];
     for (let i = 0; i < idsOrSlugs.length; i += 100) out.push(...(await get<MrProject[]>(`/projects?ids=${enc(idsOrSlugs.slice(i, i + 100))}`)));
@@ -105,7 +105,7 @@ export const modrinth = {
 
   versionsByIds: (ids: string[]) => get<MrVersion[]>(`/versions?ids=${enc(ids)}`),
 
-  /** Versões pelo hash de um arquivo (identifica um .jar). Devolve hash -> versão; os desconhecidos ficam de fora. */
+  /** Versions by the hash of a file (identifies a .jar). Returns hash -> version; unknown ones are left out. */
   async versionFiles(hashes: string[], algorithm: 'sha1' | 'sha512'): Promise<Record<string, MrVersion>> {
     const out: Record<string, MrVersion> = {};
     for (let i = 0; i < hashes.length; i += 500) Object.assign(out, await get<Record<string, MrVersion>>('/version_files', { hashes: hashes.slice(i, i + 500), algorithm }));
@@ -118,14 +118,14 @@ export const modrinth = {
       facets.push(ENV_SIDES[opts.env].client.map((v) => `client_side:${v}`));
       facets.push(ENV_SIDES[opts.env].server.map((v) => `server_side:${v}`));
     }
-    // um ou vários loaders ("neoforge,fabric" quando o pack tem o Sinytra Connector); Quilt também roda mods de Fabric
+    // one or several loaders ("neoforge,fabric" when the pack has Sinytra Connector); Quilt also runs Fabric mods
     if (opts.loader) facets.push([...new Set(opts.loader.split(',').flatMap((l) => (l === 'quilt' ? ['quilt', 'fabric'] : [l])))].map((l) => `categories:${l}`));
     if (opts.mc) facets.push([`versions:${opts.mc}`]);
     const index = query.trim() ? 'relevance' : 'downloads';
     return get<{ hits: MrSearchHit[]; total_hits: number }>(`/search?query=${encodeURIComponent(query)}&index=${index}&limit=${opts.limit ?? 20}&offset=${opts.offset ?? 0}&facets=${enc(facets)}`);
   },
 
-  /** Versões do Minecraft (releases), da mais nova para a mais velha. Cache de 6 h. */
+  /** Minecraft versions (releases), newest to oldest. 6 h cache. */
   async gameVersions(): Promise<string[]> {
     if (gameVersionCache && Date.now() - gameVersionCache.at < 6 * 3600_000) return gameVersionCache.list;
     const list = await get<{ version: string; version_type: string; date: string }[]>('/tag/game_version');
@@ -140,7 +140,7 @@ export const modrinth = {
   },
 };
 
-/** Categorias do Modrinth que na verdade são loaders/plataformas. */
+/** Modrinth categories that are really loaders/platforms. */
 export const LOADER_CATS = new Set([
   'fabric',
   'forge',

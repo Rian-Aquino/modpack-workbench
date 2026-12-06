@@ -1,5 +1,6 @@
 import { depModId, loaderMatches, type ModInfo, type ModVersion, type Pack } from './types';
-import { isAccepted, PAIR_SHORT, pct, type CommunityTag, type ModTagScore, type PairClaim } from '../../shared/community';
+import i18n from '../i18n';
+import { isAccepted, pct, type CommunityTag, type ModTagScore, type PairClaim } from '../../shared/community';
 import { activeBridges, GUEST_SUBSTITUTES, possibleBridges } from '../../shared/bridges';
 import { pickVersion } from './versions';
 
@@ -13,54 +14,54 @@ export interface PackWarning {
   title: string;
   detail?: string;
   modIds: string[];
-  /** Mod a adicionar para resolver */
+  /** Mod to add to fix it */
   fix?: { modId: string; label: string };
-  /** Par de mods sem relação votada ainda — a tela oferece "são redundantes / complementares" */
+  /** Pair of mods with no voted relation yet — the screen offers "they are redundant / complementary" */
   pair?: { a: string; b: string };
-  /** Relação existente da comunidade (para votar nela) */
+  /** Existing community relation (to vote on it) */
   claimId?: string;
 }
 
 export interface PackCheckInput {
   pack: Pack;
-  /** Dados dos mods do pack e das dependências deles (para os nomes) */
+  /** Data of the pack's mods and their dependencies (for the names) */
   mods: Map<string, ModInfo>;
-  /** Versões por mod: do loader do pack e dos loaders que uma ponte (ex.: Sinytra Connector) pode carregar */
+  /** Versions per mod: for the pack's loader and for the loaders a bridge (e.g. Sinytra Connector) can load */
   versionsByMod: Map<string, ModVersion[]>;
-  /** Versões exatas exigidas por mods do pack (ver `exactRequirements`), pelo ID */
+  /** Exact versions required by mods of the pack (see `exactRequirements`), by ID */
   exactVersions: Map<string, ModVersion>;
-  /** Mods cujas versões ainda estão sendo baixadas */
+  /** Mods whose versions are still being downloaded */
   pending: Set<string>;
-  /** Dados da comunidade: tags, votos por mod e relações entre pares dentro do pack */
+  /** Community data: tags, votes per mod and relations between pairs inside the pack */
   community: { tagById: Map<string, CommunityTag>; modTags: Map<string, ModTagScore[]>; pairs: PairClaim[] };
 }
 
 export interface PackCheckResult {
   resolved: Map<string, ModVersion | null>;
-  /** Como cada versão foi parar no pack (nativa, exigida por uma camada de tradução, via ponte de loader...) */
+  /** How each version ended up in the pack (native, required by a translation layer, through a loader bridge...) */
   via: Map<string, Via>;
   warnings: PackWarning[];
 }
 
 /**
- * - native: versão do loader e MC do pack
- * - exact: versão exata exigida por outro mod do pack (ex.: Roxy exige a voxy para Fabric 1.21.11)
- * - bridge: versão de outro loader, carregada por uma ponte no pack (ex.: mod Fabric via Sinytra Connector)
- * - foreign: fixada à mão fora do MC/loader do pack, sem camada conhecida
+ * - native: version for the pack's loader and MC
+ * - exact: exact version required by another mod of the pack (e.g. Roxy requires voxy for Fabric 1.21.11)
+ * - bridge: version for another loader, loaded by a bridge in the pack (e.g. a Fabric mod through Sinytra Connector)
+ * - foreign: pinned by hand outside the pack's MC/loader, with no known layer
  */
 export type Via = { kind: 'native' } | { kind: 'exact'; by: string } | { kind: 'bridge'; bridge: string } | { kind: 'foreign' };
 
 const LOADER_LABEL: Record<string, string> = { neoforge: 'NeoForge', fabric: 'Fabric', forge: 'Forge', quilt: 'Quilt' };
 export const loaderLabel = (l: string) => LOADER_LABEL[l] ?? l;
 
-/** "Fabric · 1.21.11" — loader e MC de uma versão (para versões de fora do pack). */
+/** "Fabric · 1.21.11" — loader and MC of a version (for versions from outside the pack). */
 export const versionTarget = (v: ModVersion) => `${v.loaders.map(loaderLabel).join('/')} · ${v.gameVersions.slice(0, 2).join(', ')}${v.gameVersions.length > 2 ? '…' : ''}`;
 
 const isNative = (v: ModVersion, pack: Pack) => loaderMatches(v.loaders, pack.loader) && v.gameVersions.includes(pack.mcVersion);
 
 /**
- * Versões exatas que mods nativos do pack exigem de outros mods do pack (dependência obrigatória com
- * ID de versão no Modrinth). Quem tem a versão fixada à mão não entra (o dono decidiu).
+ * Exact versions that native mods of the pack require from other mods of the pack (required dependency with
+ * a version ID on Modrinth). Mods whose version was pinned by hand are left out (the owner decided).
  */
 export function exactRequirements(pack: Pack, versionsByMod: Map<string, ModVersion[]>) {
   const inPack = new Set(pack.modIds);
@@ -78,8 +79,8 @@ export function exactRequirements(pack: Pack, versionsByMod: Map<string, ModVers
 }
 
 /**
- * Versão de cada mod: fixada à mão > exata exigida por outro mod > nativa (MC + loader do pack) >
- * de outro loader carregado por uma ponte do pack.
+ * Version of each mod: pinned by hand > exact one required by another mod > native (pack's MC + loader) >
+ * for another loader, loaded by a bridge in the pack.
  */
 export function resolveVersions(pack: Pack, versionsByMod: Map<string, ModVersion[]>, exactVersions: Map<string, ModVersion>) {
   const bridges = activeBridges(pack.loader, pack.modIds);
@@ -120,7 +121,7 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
   };
   const nameOf = (modId: string) => mods.get(modId)?.name ?? modId.replace(/^mr-/, '');
 
-  // 1) versão escolhida para cada mod
+  // 1) version chosen for each mod
   for (const id of pack.modIds) {
     if (pending.has(id)) {
       resolved.set(id, null);
@@ -133,8 +134,8 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
         id: `unsynced:${id}`,
         level: 'warn',
         kind: 'unsynced',
-        title: `${nameOf(id)}: não deu para baixar as versões`,
-        detail: 'A plataforma do mod (Modrinth ou CurseForge) pode estar fora do ar. Tente de novo.',
+        title: i18n.t('check.unsynced.title', { mod: nameOf(id) }),
+        detail: i18n.t('check.unsynced.detail'),
         modIds: [id],
       });
       continue;
@@ -142,8 +143,8 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
     const v = resolved.get(id);
     if (!v) {
       const native = (versions ?? []).filter((x) => loaderMatches(x.loaders, pack.loader));
-      const mcs = [...new Set(native.flatMap((x) => x.gameVersions))].slice(0, 6).join(', ') || 'nenhuma';
-      // mod de outro loader que uma ponte (ex.: Sinytra Connector) faria rodar
+      const mcs = [...new Set(native.flatMap((x) => x.gameVersions))].slice(0, 6).join(', ') || i18n.t('check.none');
+      // a mod for another loader that a bridge (e.g. Sinytra Connector) would make run
       const bridge = possibleBridges(pack.loader).find(
         (b) => !inPack.has(b.modId) && (versions ?? []).some((x) => x.gameVersions.includes(pack.mcVersion) && b.guests.some((g) => loaderMatches(x.loaders, g))),
       );
@@ -151,12 +152,12 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
         id: `version:${id}`,
         level: 'error',
         kind: 'version',
-        title: `${nameOf(id)} não tem versão para ${pack.mcVersion} / ${loaderLabel(pack.loader)}`,
+        title: i18n.t('check.version.title', { mod: nameOf(id), mc: pack.mcVersion, loader: loaderLabel(pack.loader) }),
         detail: bridge
-          ? `Tem versão para ${bridge.guests.map(loaderLabel).join('/')} ${pack.mcVersion}: com o ${bridge.name} no pack, ele roda no ${loaderLabel(pack.loader)}.`
-          : `Versões do MC com ${loaderLabel(pack.loader)}: ${mcs}.`,
+          ? i18n.t('check.version.bridge', { loaders: bridge.guests.map(loaderLabel).join('/'), mc: pack.mcVersion, bridge: bridge.name, loader: loaderLabel(pack.loader) })
+          : i18n.t('check.version.available', { loader: loaderLabel(pack.loader), list: mcs }),
         modIds: [id],
-        fix: bridge ? { modId: bridge.modId, label: `Adicionar ${bridge.name}` } : undefined,
+        fix: bridge ? { modId: bridge.modId, label: i18n.t('check.add', { name: bridge.name }) } : undefined,
       });
       continue;
     }
@@ -167,8 +168,8 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
         id: `exact:${id}`,
         level: 'warn',
         kind: 'exact-mismatch',
-        title: `${nameOf(r.by)} exige outra versão de ${nameOf(id)}`,
-        detail: `Você fixou ${v.versionNumber}. Volte para "auto" para usar a versão que ${nameOf(r.by)} pede.`,
+        title: i18n.t('check.exact.title', { by: nameOf(r.by), mod: nameOf(id) }),
+        detail: i18n.t('check.exact.detail', { version: v.versionNumber, by: nameOf(r.by) }),
         modIds: [id, r.by],
       });
     else if (how?.kind === 'foreign')
@@ -176,20 +177,20 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
         id: `foreign:${id}`,
         level: 'warn',
         kind: 'foreign',
-        title: `${nameOf(id)}: versão de fora do pack (${versionTarget(v)})`,
-        detail: `Fixada à mão. Só funciona se algum mod do pack fizer ela rodar no ${loaderLabel(pack.loader)} ${pack.mcVersion} (uma camada de tradução).`,
+        title: i18n.t('check.foreign.title', { mod: nameOf(id), target: versionTarget(v) }),
+        detail: i18n.t('check.foreign.detail', { loader: loaderLabel(pack.loader), mc: pack.mcVersion }),
         modIds: [id],
       });
   }
 
-  // projetos embutidos (jar-in-jar) por algum mod do pack
+  // projects embedded (jar-in-jar) by some mod of the pack
   const embedded = new Set<string>();
   for (const v of resolved.values()) v?.deps.forEach((d) => d.type === 'embedded' && depModId(d) && embedded.add(depModId(d)!));
 
-  // 2) dependências e incompatibilidades declaradas pelos autores
+  // 2) dependencies and incompatibilities declared by the authors
   for (const [id, v] of resolved) {
     if (!v) continue;
-    // mod traduzido (de outro loader): algumas dependências são atendidas por outro mod no loader do pack
+    // translated mod (from another loader): some dependencies are met by another mod on the pack's loader
     const guest = !loaderMatches(v.loaders, pack.loader);
     for (const d of v.deps) {
       if (!depModId(d)) continue;
@@ -197,46 +198,55 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
       if (target === id) continue;
       const sub = guest ? GUEST_SUBSTITUTES.find((s) => s.dep === target && s.hosts.includes(pack.loader) && v.loaders.includes(s.guest)) : undefined;
       if (sub && !inPack.has(target)) target = sub.by;
-      const fix = { modId: target, label: `Adicionar ${sub && target === sub.by ? sub.name : nameOf(target)}` };
+      const fix = { modId: target, label: i18n.t('check.add', { name: sub && target === sub.by ? sub.name : nameOf(target) }) };
       if (d.type === 'required' && !inPack.has(target) && !embedded.has(target)) {
         push({
           id: `missing:${id}:${target}`,
           level: 'error',
           kind: 'missing-dep',
-          title: `${nameOf(id)} exige ${sub && target === sub.by ? sub.name : nameOf(target)}`,
+          title: i18n.t('check.missing.title', { mod: nameOf(id), dep: sub && target === sub.by ? sub.name : nameOf(target) }),
           detail:
-            sub && target === sub.by ? `${nameOf(id)} é um mod ${loaderLabel(sub.guest)} e pede o ${nameOf(sub.dep)}; no ${loaderLabel(pack.loader)} quem faz esse papel é o ${sub.name}.` : undefined,
+            sub && target === sub.by
+              ? i18n.t('check.missing.substitute', { mod: nameOf(id), guest: loaderLabel(sub.guest), dep: nameOf(sub.dep), loader: loaderLabel(pack.loader), sub: sub.name })
+              : undefined,
           modIds: [id],
           fix,
         });
       } else if (d.type === 'incompatible' && inPack.has(target)) {
         const pair = [id, target].sort().join('|');
-        push({ id: `conflict:${pair}`, level: 'error', kind: 'conflict', title: `${nameOf(id)} é incompatível com ${nameOf(target)}`, detail: 'Declarado pelo autor do mod.', modIds: [id, target] });
+        push({
+          id: `conflict:${pair}`,
+          level: 'error',
+          kind: 'conflict',
+          title: i18n.t('check.conflict.title', { a: nameOf(id), b: nameOf(target) }),
+          detail: i18n.t('check.conflict.detail'),
+          modIds: [id, target],
+        });
       } else if (d.type === 'optional' && !inPack.has(target)) {
-        push({ id: `optional:${id}:${target}`, level: 'info', kind: 'optional', title: `${nameOf(id)} tem integração opcional com ${nameOf(target)}`, modIds: [id], fix });
+        push({ id: `optional:${id}:${target}`, level: 'info', kind: 'optional', title: i18n.t('check.optional.title', { mod: nameOf(id), dep: nameOf(target) }), modIds: [id], fix });
       }
     }
   }
 
-  // 3) relações votadas pela comunidade entre mods do pack
+  // 3) relations voted by the community between mods of the pack
   const resolvedPairs = new Set<string>();
   const pk = (a: string, b: string) => [a, b].sort().join('|');
   for (const c of community.pairs) {
     if (!inPack.has(c.modA) || !inPack.has(c.modB) || !isAccepted(c.up, c.down)) continue;
     const key = pk(c.modA, c.modB);
     resolvedPairs.add(key);
-    const votes = `comunidade: ${pct(c.up, c.down)} de ${c.up + c.down} voto(s)`;
+    const votes = i18n.t('check.community.votes', { pct: pct(c.up, c.down), count: c.up + c.down });
     const detail = [votes, c.note, c.sourceUrl].filter(Boolean).join(' · ');
     if (c.kind === 'incompatible')
-      push({ id: `conflict:${key}`, level: 'error', kind: 'conflict', title: `${c.nameA} e ${c.nameB} são incompatíveis`, detail, modIds: [c.modA, c.modB], claimId: c.id });
+      push({ id: `conflict:${key}`, level: 'error', kind: 'conflict', title: i18n.t('check.community.incompatible', { a: c.nameA, b: c.nameB }), detail, modIds: [c.modA, c.modB], claimId: c.id });
     else if (c.kind === 'redundant')
-      push({ id: `overlap:${key}`, level: 'warn', kind: 'overlap', title: `${c.nameA} e ${c.nameB} são ${PAIR_SHORT[c.kind]}`, detail, modIds: [c.modA, c.modB], claimId: c.id });
+      push({ id: `overlap:${key}`, level: 'warn', kind: 'overlap', title: i18n.t('check.community.redundant', { a: c.nameA, b: c.nameB }), detail, modIds: [c.modA, c.modB], claimId: c.id });
     else if (c.kind === 'needs_patch')
-      push({ id: `patch:${key}`, level: 'warn', kind: 'needs-patch', title: `${c.nameA} e ${c.nameB} precisam de patch para funcionar juntos`, detail, modIds: [c.modA, c.modB], claimId: c.id });
-    // complementares: só marca como resolvido (sem aviso)
+      push({ id: `patch:${key}`, level: 'warn', kind: 'needs-patch', title: i18n.t('check.community.needsPatch', { a: c.nameA, b: c.nameB }), detail, modIds: [c.modA, c.modB], claimId: c.id });
+    // complementary: only marks it as resolved (no warning)
   }
 
-  // 4) possível sobreposição: mesma capacidade aceita, sem relação votada para o par
+  // 4) possible overlap: same accepted capability, no voted relation for the pair
   const byTag = new Map<string, string[]>();
   for (const id of pack.modIds) {
     for (const s of community.modTags.get(id) ?? []) {
@@ -250,14 +260,14 @@ export function checkPack({ pack, mods, versionsByMod, exactVersions, pending, c
       for (let j = i + 1; j < ids.length; j++) {
         const key = pk(ids[i], ids[j]);
         if (resolvedPairs.has(key)) continue;
-        resolvedPairs.add(key); // um aviso por par, mesmo se dividirem várias capacidades
+        resolvedPairs.add(key); // one warning per pair, even if they share several capabilities
         const tag = community.tagById.get(tagId)!;
         push({
           id: `maybe:${key}`,
           level: 'warn',
           kind: 'possible-overlap',
-          title: `Possível sobreposição: ${nameOf(ids[i])} e ${nameOf(ids[j])}`,
-          detail: `Ambos têm a capacidade “${tag.name}”. Ninguém votou ainda se eles são redundantes ou complementares.`,
+          title: i18n.t('check.maybe.title', { a: nameOf(ids[i]), b: nameOf(ids[j]) }),
+          detail: i18n.t('check.maybe.detail', { tag: tag.name }),
           modIds: [ids[i], ids[j]],
           pair: { a: ids[i], b: ids[j] },
         });

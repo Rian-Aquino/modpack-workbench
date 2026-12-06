@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { ActionIcon, Box, Button, Menu, Text, Tooltip } from '@mantine/core';
 import { IconCheck, IconPlaylistAdd, IconPlus } from '@tabler/icons-react';
 import type { Loader, ModInfo } from '../lib/types';
@@ -9,17 +10,18 @@ import { sortMcDesc } from '../lib/versions';
 import { notifyError, notifyOk } from '../lib/notify';
 import { go } from '../lib/router';
 
-/** Botão "Adicionar ao pack": escolhe um dos seus packs ou cria um novo já com o mod. */
+/** "Add to pack" button: picks one of your packs or creates a new one with the mod already in it. */
 export function AddToPackMenu({ mod, compact }: { mod: ModInfo; compact?: boolean }) {
+  const { t } = useTranslation();
   const { user } = useCurrentUser();
   const { packs } = usePacks();
   const inAny = !!packs?.some((p) => p.modIds.includes(mod.id));
 
-  // o Tooltip fica por fora do Menu.Target (senão o clique não abre o menu)
+  // the Tooltip wraps Menu.Target (otherwise the click doesn't open the menu)
   const target = compact ? (
-    <Tooltip label={inAny ? 'Já está em um pack seu — adicionar a outro' : 'Adicionar a um pack'}>
+    <Tooltip label={inAny ? t('browser.addToPack.alreadyIn') : t('browser.addToPack.add')}>
       <Menu.Target>
-        <ActionIcon variant={inAny ? 'light' : 'default'} size="lg" aria-label="Adicionar a um pack">
+        <ActionIcon variant={inAny ? 'light' : 'default'} size="lg" aria-label={t('browser.addToPack.add')}>
           {inAny ? <IconCheck size={18} /> : <IconPlaylistAdd size={18} />}
         </ActionIcon>
       </Menu.Target>
@@ -27,7 +29,7 @@ export function AddToPackMenu({ mod, compact }: { mod: ModInfo; compact?: boolea
   ) : (
     <Menu.Target>
       <Button variant="light" leftSection={<IconPlaylistAdd size={16} />}>
-        Adicionar a um pack
+        {t('browser.addToPack.add')}
       </Button>
     </Menu.Target>
   );
@@ -35,7 +37,7 @@ export function AddToPackMenu({ mod, compact }: { mod: ModInfo; compact?: boolea
   if (!user)
     return compact ? null : (
       <Button variant="light" leftSection={<IconPlaylistAdd size={16} />} onClick={goLogin}>
-        Entrar para montar packs
+        {t('browser.addToPack.signIn')}
       </Button>
     );
 
@@ -44,24 +46,24 @@ export function AddToPackMenu({ mod, compact }: { mod: ModInfo; compact?: boolea
     const loader = (LOADERS.find((l) => mod.loaders.includes(l)) ?? 'neoforge') as Loader;
     try {
       const p = await createPack({
-        name: `Pack com ${mod.name}`,
+        name: t('browser.addToPack.newPackName', { mod: mod.name }),
         mcVersion: mc,
         loader,
         modIds: [mod.id],
       });
       go(`packs/${p.id}`);
     } catch (e) {
-      notifyError((e as Error).message, 'Não foi possível criar o pack');
+      notifyError((e as Error).message, t('browser.addToPack.createFailed'));
     }
   };
 
   return (
-    // não deixa o clique "vazar" para o cartão do mod (que abriria a ficha)
+    // don't let the click "leak" to the mod card (which would open the mod page)
     <Box onClick={(e) => e.stopPropagation()}>
       <Menu position="bottom-end" width={280} withinPortal>
         {target}
         <Menu.Dropdown>
-          {!!packs?.length && <Menu.Label>Seus packs</Menu.Label>}
+          {!!packs?.length && <Menu.Label>{t('browser.addToPack.yourPacks')}</Menu.Label>}
           {packs?.map((p) => {
             const has = p.modIds.includes(mod.id);
             return (
@@ -76,7 +78,7 @@ export function AddToPackMenu({ mod, compact }: { mod: ModInfo; compact?: boolea
                 }
                 onClick={() => {
                   addToPack(p, [mod.id]);
-                  notifyOk(`${mod.name} foi para “${p.name}”.`, 'Adicionado');
+                  notifyOk(t('browser.addToPack.addedMsg', { mod: mod.name, pack: p.name }), t('browser.addToPack.added'));
                 }}
               >
                 <Text size="sm" truncate maw={130}>
@@ -87,7 +89,7 @@ export function AddToPackMenu({ mod, compact }: { mod: ModInfo; compact?: boolea
           })}
           {!!packs?.length && <Menu.Divider />}
           <Menu.Item leftSection={<IconPlus size={16} />} onClick={createWith}>
-            Novo pack com este mod
+            {t('browser.addToPack.newWithMod')}
           </Menu.Item>
         </Menu.Dropdown>
       </Menu>

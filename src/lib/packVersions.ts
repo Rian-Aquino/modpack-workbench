@@ -7,7 +7,7 @@ import type { PackVersion, PublishRequest, VersionChannel } from '../../shared/p
 
 export * from '../../shared/packVersions';
 
-/** Versões publicadas de cada pack (carregadas sob demanda). */
+/** Published versions of each pack (loaded on demand). */
 
 const store = createStore();
 const cache = new Map<string, PackVersion[]>();
@@ -57,11 +57,11 @@ export async function regenerateShareToken(packId: string) {
   replacePack(await api<Pack>(`/packs/${packId}/share-token`, { method: 'POST' }));
 }
 
-/** Link do pack que o mod Workbench Sync segue: um canal ou uma versão específica. */
+/** Pack link that Workbench Sync follows: a channel or a specific version. */
 export const manifestUrl = (pack: Pack, ref: VersionChannel | string) => `${location.origin}/api/m/${pack.shareToken}/${ref}/manifest.json`;
-/** Kit para a instância: o mod + a configuração com o link do canal. */
+/** Kit for the instance: the mod + the config with the channel link. */
 export const kitUrl = (pack: Pack, channel: VersionChannel) => `/api/m/${pack.shareToken}/${channel}/kit.zip`;
-/** Instância pronta para o Prism/MultiMC, com o Workbench Sync no pré-lançamento. */
+/** Ready-made Prism/MultiMC instance, with Workbench Sync as the pre-launch command. */
 export const prismUrl = (pack: Pack, channel: VersionChannel) => `/api/m/${pack.shareToken}/${channel}/prism.zip`;
-/** Só o .jar do Workbench Sync. */
+/** Just the Workbench Sync .jar. */
 export const syncJarUrl = '/api/sync/workbench-sync.jar';

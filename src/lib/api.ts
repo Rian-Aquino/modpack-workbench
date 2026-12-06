@@ -1,3 +1,5 @@
+import i18n from '../i18n';
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -15,11 +17,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   if (!res.ok) {
-    let msg = `Erro ${res.status}`;
+    let msg = i18n.t('common.errors.http', { status: res.status });
     try {
       msg = (await res.json()).error ?? msg;
     } catch {
-      if (res.status >= 500 || res.status === 404) msg = 'Servidor indisponível — rode "npm run dev" (sobe site e API).';
+      if (res.status >= 500 || res.status === 404) msg = i18n.t('common.errors.serverDown');
     }
     throw new ApiError(res.status, msg);
   }

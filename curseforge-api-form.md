@@ -1,6 +1,6 @@
-# Formulário da chave de API do CurseForge (para terceiros)
+# CurseForge API key form (third party)
 
-Respostas em inglês, prontas para colar. Os trechos entre [colchetes] você precisa decidir/preencher.
+Answers in English, ready to paste. The parts in [brackets] are for you to decide/fill in.
 
 ---
 
@@ -23,7 +23,7 @@ How it uses the CurseForge API:
 - The API key stays on our server only. It is never shipped in the mod, the website or the repository.
 ```
 
-## Why are you building this project? (máx. 2000)
+## Why are you building this project? (max. 2000)
 
 ```
 We are a few friends developing the same modpack. Today we share mod lists by hand, everyone ends up with different mod versions, and keeping the dedicated server in step is error-prone. We want one place where we decide the mod list together, publish a version, and have every instance and the server update itself to exactly that version when the game starts.
@@ -40,18 +40,18 @@ Minecraft
 ## Website URL
 
 ```
-[URL do repositório no GitHub (não há site público), ou o domínio, se você for hospedar]
+[GitHub repository URL (there is no public site), or the domain, if you are going to host it]
 ```
 
 ## Git URL
 
 ```
-[https://github.com/<usuario>/modpack-workbench]
+[https://github.com/<user>/modpack-workbench]
 ```
 
 ## I understand that file distribution through the API is subjected to the mod author's approval
 
-Marcar.
+Tick it.
 
 ## Are you looking to monetize the project?
 
@@ -71,8 +71,8 @@ We don't re-host or mirror any file. Every CurseForge file is downloaded directl
 
 ## I understand that above certain volumes I might be required to reduce API calls, or alternatively, pay associated bandwidth costs
 
-Marcar (o uso é de um grupo pequeno; o servidor já limita a 4 chamadas simultâneas e respeita o 429).
+Tick it (usage is by a small group; the server already limits itself to 4 concurrent calls and honors 429).
 
 ## I have read and agree to the API's TOS
 
-Marcar depois de ler (lembrete: a cláusula 4a exige 18 anos ou capacidade legal).
+Tick it after reading (reminder: clause 4a requires being 18 or having legal capacity).

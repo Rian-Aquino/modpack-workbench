@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { locale } from '../i18n';
 import { Avatar, Badge, Combobox, Group, Loader, Text, TextInput, Tooltip, useCombobox } from '@mantine/core';
 import { IconDeviceDesktop, IconDevicesPc, IconHelpCircle, IconServer } from '@tabler/icons-react';
-import { ENV_LABEL, envDetail, modEnv, type ModEnv, type ModInfo } from '../lib/types';
+import type { ModEnv, ModInfo } from '../lib/types';
+import { envDetail, envLabel, modEnv } from '../lib/labels';
 import { searchMods } from '../lib/mods';
 
 export function ModIcon({ mod, size }: { mod: { iconUrl?: string | null; name: string }; size?: 'lg' | 'xl' }) {
@@ -27,22 +30,23 @@ export function SourceBadge({ mod }: { mod: Pick<ModInfo, 'source'> }) {
 export const ENV_COLOR: Record<ModEnv, string> = { client: 'blue', server: 'orange', both: 'violet', unknown: 'gray' };
 export const ENV_ICON: Record<ModEnv, typeof IconServer> = { client: IconDeviceDesktop, server: IconServer, both: IconDevicesPc, unknown: IconHelpCircle };
 
-/** Selo do lado onde o mod roda: Cliente, Servidor ou Ambos. */
+/** Badge for the side the mod runs on: Client, Server or Both. */
 export function EnvBadge({ mod, size = 'sm' }: { mod: Pick<ModInfo, 'clientSide' | 'serverSide'>; size?: 'xs' | 'sm' | 'md' }) {
   const env = modEnv(mod);
   const Icon = ENV_ICON[env];
   return (
     <Tooltip label={envDetail(mod)} multiline maw={260}>
       <Badge size={size} color={ENV_COLOR[env]} variant="light" leftSection={<Icon size={size === 'xs' ? 10 : 12} />}>
-        {ENV_LABEL[env]}
+        {envLabel(env)}
       </Badge>
     </Tooltip>
   );
 }
 
-export const fmtDownloads = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} mi` : n >= 1e3 ? `${Math.round(n / 1e3)} mil` : String(n));
+/** 295.7M, 12K… in the current language. */
+export const fmtDownloads = (n: number) => new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
-/** Campo de texto com lista de resultados embaixo (genérico, usado nas buscas de mod e de tag). */
+/** Text field with a result list below it (generic, used by the mod and tag searches). */
 export function SearchBox<T>({
   value,
   onChange,
@@ -110,8 +114,9 @@ export function SearchBox<T>({
   );
 }
 
-/** Campo que busca mods (no Modrinth, via servidor) e devolve o escolhido. */
+/** Field that searches mods (on Modrinth, through the server) and returns the chosen one. */
 export function ModSearch({ onPick, exclude, placeholder }: { onPick: (mod: ModInfo) => void; exclude?: Set<string>; placeholder?: string }) {
+  const { t } = useTranslation();
   const [q, setQ] = useState('');
   const [results, setResults] = useState<ModInfo[]>([]);
   const [loading, setLoading] = useState(false);
@@ -136,7 +141,7 @@ export function ModSearch({ onPick, exclude, placeholder }: { onPick: (mod: ModI
       loading={loading}
       getKey={(m) => m.id}
       onPick={onPick}
-      placeholder={placeholder ?? 'Buscar mod…'}
+      placeholder={placeholder ?? t('mods.searchMod')}
       renderItem={(m) => (
         <Group gap="xs" wrap="nowrap">
           <ModIcon mod={m} />
@@ -144,7 +149,7 @@ export function ModSearch({ onPick, exclude, placeholder }: { onPick: (mod: ModI
             {m.name}
           </Text>
           <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-            {fmtDownloads(m.downloads)} downloads
+            {t('mods.downloads', { n: fmtDownloads(m.downloads) })}
           </Text>
         </Group>
       )}

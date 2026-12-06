@@ -1,29 +1,21 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActionIcon, Badge, Box, Button, Card, FileButton, Group, Paper, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { IconDownload, IconPackage, IconTrash, IconUpload } from '@tabler/icons-react';
 import { updatePack, uploadOwnMod } from '../lib/packs';
 import { confirmAction, notifyError, notifyOk } from '../lib/notify';
 import type { Pack } from '../lib/types';
 import { fileSize } from './PackFiles';
-import { DELIVERY_LABEL, MAX_OWN_JAR, OWN_DELIVERIES, validHttpsUrl, type OwnDelivery, type OwnMod, type OwnSide } from '../../shared/ownMods';
+import { MAX_OWN_JAR, OWN_DELIVERIES, validHttpsUrl, type OwnDelivery, type OwnMod, type OwnSide } from '../../shared/ownMods';
 
-const SIDE_OPTIONS: { value: OwnSide; label: string }[] = [
-  { value: 'both', label: 'Cliente e servidor' },
-  { value: 'client', label: 'Só cliente' },
-  { value: 'server', label: 'Só servidor' },
-];
-
-const DELIVERY_HINT: Record<OwnDelivery, string> = {
-  upload: 'O .jar fica no servidor do site e o Workbench Sync baixa daqui.',
-  url: 'O Workbench Sync baixa deste link e confere se é exatamente este arquivo (pelo hash).',
-  local: 'Cada jogador recebe o .jar de você e coloca à mão; o Workbench Sync procura na pasta Downloads.',
-};
+const SIDES: OwnSide[] = ['both', 'client', 'server'];
 
 /**
- * Mods próprios: .jar que não estão no Modrinth nem no CurseForge. Entram pela instância (modo desenvolvedor) ou
- * por upload aqui; o dev escolhe como cada um chega ao jogador.
+ * Custom mods: .jar files that are on neither Modrinth nor CurseForge. They come in through the instance (developer mode) or
+ * by upload here; the dev chooses how each one reaches players.
  */
 export function OwnModsCard({ pack }: { pack: Pack }) {
+  const { t } = useTranslation();
   const own = pack.ownMods ?? [];
   const [busy, setBusy] = useState(false);
 
@@ -33,15 +25,15 @@ export function OwnModsCard({ pack }: { pack: Pack }) {
     try {
       for (const f of files) {
         if (f.size > MAX_OWN_JAR) {
-          notifyError(`${f.name} passa de ${MAX_OWN_JAR / 1024 / 1024} MB.`);
+          notifyError(t('team.own.tooBig', { name: f.name, max: MAX_OWN_JAR / 1024 / 1024 }));
           continue;
         }
         const r = await uploadOwnMod(pack.id, f);
         if (r.warning) notifyOk(r.warning);
-        else notifyOk(`${r.mod.name} ${r.mod.version} está no rascunho.`);
+        else notifyOk(t('team.own.inDraft', { name: r.mod.name, version: r.mod.version }));
       }
     } catch (e) {
-      notifyError((e as Error).message, 'Não deu para enviar o .jar');
+      notifyError((e as Error).message, t('team.own.uploadFailed'));
     } finally {
       setBusy(false);
     }
@@ -50,9 +42,9 @@ export function OwnModsCard({ pack }: { pack: Pack }) {
   const change = (id: string, patch: Partial<OwnMod>) => updatePack(pack.id, { ownMods: own.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
   const remove = (m: OwnMod) =>
     confirmAction({
-      title: 'Tirar do pack',
-      message: `${m.name} sai do rascunho. Se o .jar continuar na pasta mods da sua instância de desenvolvedor, ele não volta sozinho: só volta se você trocar o arquivo.`,
-      confirmLabel: 'Tirar',
+      title: t('team.own.remove'),
+      message: t('team.own.removeMsg', { name: m.name }),
+      confirmLabel: t('team.own.removeConfirm'),
       danger: true,
       onConfirm: () => updatePack(pack.id, { ownMods: own.filter((x) => x.id !== m.id) }),
     });
@@ -63,7 +55,7 @@ export function OwnModsCard({ pack }: { pack: Pack }) {
         <Box>
           <Group gap={6}>
             <IconPackage size={16} />
-            <Text fw={700}>Mods próprios</Text>
+            <Text fw={700}>{t('team.own.title')}</Text>
             {own.length > 0 && (
               <Badge size="sm" variant="light" color="gray">
                 {own.length}
@@ -71,13 +63,13 @@ export function OwnModsCard({ pack }: { pack: Pack }) {
             )}
           </Group>
           <Text size="xs" c="dimmed" mt={2}>
-            .jar que não estão no Modrinth nem no CurseForge (o seu mod, um build local). Entram pela instância de desenvolvedor ou enviando aqui. Um .jar com o mesmo ID de mod substitui o anterior.
+            {t('team.own.hint')}
           </Text>
         </Box>
         <FileButton onChange={upload} accept=".jar,application/java-archive" multiple>
           {(props) => (
             <Button {...props} size="xs" variant="light" leftSection={<IconUpload size={14} />} loading={busy} style={{ flexShrink: 0 }}>
-              Enviar .jar
+              {t('team.own.upload')}
             </Button>
           )}
         </FileButton>
@@ -95,7 +87,8 @@ export function OwnModsCard({ pack }: { pack: Pack }) {
 }
 
 function OwnModRow({ pack, mod: m, onChange, onRemove }: { pack: Pack; mod: OwnMod; onChange: (p: Partial<OwnMod>) => void; onRemove: () => void }) {
-  // o link é gravado ao sair do campo, e só se for válido (ou vazio): enquanto digita, fica aqui
+  const { t } = useTranslation();
+  // the link is saved when leaving the field, and only if valid (or empty): while typing, it stays here
   const [url, setUrl] = useState(m.url);
   useEffect(() => setUrl(m.url), [m.url]);
   const urlOk = !url || validHttpsUrl(url);
@@ -116,17 +109,17 @@ function OwnModRow({ pack, mod: m, onChange, onRemove }: { pack: Pack; mod: OwnM
           </Group>
           <Text size="xs" c="dimmed" truncate title={m.file.filename}>
             {m.file.filename} · {fileSize(m.file.size)}
-            {m.modKey && ` · ID ${m.modKey}`}
+            {m.modKey && ` · ${t('team.own.modId', { id: m.modKey })}`}
           </Text>
         </Box>
         <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
-          <Tooltip label="Baixar o .jar">
-            <ActionIcon variant="subtle" color="gray" component="a" href={`/api/packs/${pack.id}/own-mods/${m.id}/file`} aria-label={`Baixar ${m.name}`}>
+          <Tooltip label={t('team.own.download')}>
+            <ActionIcon variant="subtle" color="gray" component="a" href={`/api/packs/${pack.id}/own-mods/${m.id}/file`} aria-label={t('team.own.downloadName', { name: m.name })}>
               <IconDownload size={16} />
             </ActionIcon>
           </Tooltip>
-          <Tooltip label="Tirar do pack">
-            <ActionIcon variant="subtle" color="red" onClick={onRemove} aria-label={`Tirar ${m.name}`}>
+          <Tooltip label={t('team.own.remove')}>
+            <ActionIcon variant="subtle" color="red" onClick={onRemove} aria-label={t('team.own.removeName', { name: m.name })}>
               <IconTrash size={16} />
             </ActionIcon>
           </Tooltip>
@@ -135,28 +128,35 @@ function OwnModRow({ pack, mod: m, onChange, onRemove }: { pack: Pack; mod: OwnM
       <Group grow gap="xs" mt="xs" align="flex-start">
         <Select
           size="xs"
-          label="Como chega ao jogador"
+          label={t('team.own.delivery.label')}
           allowDeselect={false}
-          data={OWN_DELIVERIES.map((d) => ({ value: d, label: DELIVERY_LABEL[d] }))}
+          data={OWN_DELIVERIES.map((d) => ({ value: d, label: t(`team.own.delivery.${d}`) }))}
           value={m.delivery}
           onChange={(v) => v && onChange({ delivery: v as OwnDelivery, url: v === 'url' ? m.url : '' })}
         />
-        <Select size="xs" label="Lado" allowDeselect={false} data={SIDE_OPTIONS} value={m.side} onChange={(v) => v && onChange({ side: v as OwnSide })} />
+        <Select
+          size="xs"
+          label={t('team.own.side.label')}
+          allowDeselect={false}
+          data={SIDES.map((s) => ({ value: s, label: t(`team.own.side.${s}`) }))}
+          value={m.side}
+          onChange={(v) => v && onChange({ side: v as OwnSide })}
+        />
       </Group>
       {m.delivery === 'url' && (
         <TextInput
           size="xs"
           mt="xs"
-          placeholder="https://github.com/…/releases/download/…/meumod.jar"
+          placeholder={t('team.own.urlPlaceholder')}
           value={url}
           onChange={(e) => setUrl(e.currentTarget.value.trim())}
           onBlur={() => url !== m.url && urlOk && onChange({ url })}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          error={!urlOk ? 'Precisa ser um link https://' : !url ? 'Falta o link: sem ele não dá para publicar' : undefined}
+          error={!urlOk ? t('team.own.urlHttps') : !url ? t('team.own.urlMissing') : undefined}
         />
       )}
       <Text size="xs" c="dimmed" mt={6}>
-        {DELIVERY_HINT[m.delivery]}
+        {t(`team.own.deliveryHint.${m.delivery}`)}
       </Text>
     </Paper>
   );

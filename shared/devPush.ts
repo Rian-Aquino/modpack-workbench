@@ -1,31 +1,31 @@
 /**
- * Modo desenvolvedor do Workbench Sync: a instância de quem monta o pack manda a lista de .jar da pasta mods/
- * e o servidor transforma isso no rascunho do pack (identificando cada .jar no Modrinth e no CurseForge).
- * O rascunho não vira versão sozinho: a versão continua sendo publicada pelo site.
+ * Workbench Sync developer mode: the pack builder's instance sends the list of .jar files in its mods/ folder
+ * and the server turns it into the pack's draft (identifying each .jar on Modrinth and CurseForge).
+ * The draft doesn't become a version by itself: versions are still published from the site.
  *
- * Fase 2: a instância manda também os configs (pastas em FILE_ROOTS). O envio é em três passos: a prévia diz o
- * que muda e quais arquivos o servidor ainda não tem (`missingBlobs`); a instância manda esses arquivos em
- * POST /api/dev/blobs; e o envio com `apply` grava o rascunho.
+ * Phase 2: the instance also sends the configs (folders in FILE_ROOTS). Sending takes three steps: the preview says
+ * what changes and which files the server doesn't have yet (`missingBlobs`); the instance sends those files to
+ * POST /api/dev/blobs; and the push with `apply` saves the draft.
  *
- * Fase 3: .jar que nenhuma plataforma conhece viram mods próprios (o .jar vai para o servidor por
- * PUT /api/dev/blobs/<sha512>), e vários editores mandam mudanças para o mesmo pack. O servidor guarda o que a
- * instância de cada editor mandou por último (a "base") e aplica só o que a instância mudou desde então: o que outro
- * editor fez no rascunho fica. Quando os dois mexeram na mesma coisa, a janela mostra o conflito e quem envia
- * escolhe (`keepDraft`).
+ * Phase 3: .jar files no platform knows become custom mods (the .jar goes to the server through
+ * PUT /api/dev/blobs/<sha512>), and several editors send changes to the same pack. The server keeps what each
+ * editor's instance sent last (the "base") and applies only what the instance changed since then: what another
+ * editor did in the draft stays. When both changed the same thing, the window shows the conflict and the sender
+ * chooses (`keepDraft`).
  */
 
 import type { FilesDiff, PackFile } from './packFiles.ts';
 import type { JarMeta } from './ownMods.ts';
 
-/** Arquivo do kit de desenvolvedor, dentro da pasta da instância (fora de config/, que um dia vai ser sincronizada) */
+/** Developer kit file, inside the instance folder (outside config/, which will be synced some day) */
 export const DEV_CONFIG_PATH = '.workbench_sync/dev.json';
 
 export interface DevConfig {
-  /** Para onde a instância manda a lista de mods */
+  /** Where the instance sends the mod list */
   pushUrl: string;
-  /** Chave de desenvolvedor (vai no cabeçalho Authorization) */
+  /** Developer key (goes in the Authorization header) */
   key: string;
-  /** Nome do pack, para mostrar na janela */
+  /** Pack name, to show in the window */
   pack: string;
 }
 
@@ -34,33 +34,33 @@ export interface DevJar {
   size: number;
   sha1: string;
   sha512: string;
-  /** Impressão digital do CurseForge (murmur2 sem espaços em branco), sem sinal */
+  /** CurseForge fingerprint (murmur2 without whitespace), unsigned */
   fingerprint: number;
-  /** ID, nome e versão lidos de dentro do .jar (usados nos mods próprios) */
+  /** ID, name and version read from inside the .jar (used for custom mods) */
   meta?: JarMeta;
 }
 
 export interface DevPushRequest {
-  /** false = só mostra o que mudaria; true = grava no rascunho */
+  /** false = only shows what would change; true = saves to the draft */
   apply: boolean;
-  /** Versão publicada que a instância tem instalada (vazio se nenhuma) */
+  /** Published version installed in the instance (empty if none) */
   baseVersionId: string;
   mc: string;
   loader: string;
   loaderVersion: string;
   jars: DevJar[];
-  /** Configs da instância (mods antigos não mandam: aí os arquivos do rascunho ficam como estão) */
+  /** Instance configs (older mods don't send them: then the draft's files stay as they are) */
   files?: PackFile[];
-  /** Conflitos em que quem envia prefere o que está no rascunho (chaves de `DevConflict.key`) */
+  /** Conflicts where the sender prefers what is in the draft (keys from `DevConflict.key`) */
   keepDraft?: string[];
 }
 
-/** Uma coisa que a instância e outro editor mudaram de jeitos diferentes. */
+/** Something the instance and another editor changed in different ways. */
 export interface DevConflict {
-  /** `mod:<id>`, `file:<caminho>`, `mc` ou `loaderVersion` */
+  /** `mod:<id>`, `file:<path>`, `mc` or `loaderVersion` */
   key: string;
   name: string;
-  /** Como está no rascunho e como está na instância ("" = não tem) */
+  /** How it is in the draft and in the instance ("" = not there) */
   draft: string;
   instance: string;
 }
@@ -68,26 +68,26 @@ export interface DevConflict {
 export interface DevPushResult {
   pack: { name: string; url: string };
   applied: boolean;
-  /** Há alguma diferença entre a instância e o rascunho? */
+  /** Is there any difference between the instance and the draft? */
   changed: boolean;
   added: { modId: string; name: string; version: string; source: 'modrinth' | 'curseforge' | 'own' }[];
   removed: { modId: string; name: string; version: string }[];
   updated: { modId: string; name: string; from: string; to: string }[];
-  /** [rascunho, instância] quando mudou */
+  /** [draft, instance] when it changed */
   mc?: [string, string];
   loaderVersion?: [string, string];
-  /** .jar que nenhuma plataforma conhece (viram mods próprios) */
+  /** .jar files no platform knows (they become custom mods) */
   unidentified: string[];
-  /** Mudaram na instância e no rascunho de jeitos diferentes; sem escolha, vale a instância */
+  /** Changed in the instance and in the draft in different ways; with no choice, the instance wins */
   conflicts: DevConflict[];
-  /** Outros editores que mexeram no rascunho desde o último envio desta instância */
+  /** Other editors who touched the draft since this instance's last push */
   others: string[];
-  /** Avisos para mostrar antes de enviar */
+  /** Warnings to show before sending */
   warnings: string[];
-  /** Configs que mudam no rascunho (caminhos) */
+  /** Configs that change in the draft (paths) */
   files: FilesDiff;
-  /** sha512 dos configs e dos mods próprios que o servidor ainda não tem (a instância manda antes do `apply`) */
+  /** sha512 of the configs and custom mods the server doesn't have yet (the instance sends them before `apply`) */
   missingBlobs: string[];
-  /** Quantos arquivos da instância ficaram de fora pela lista de ignorados do pack */
+  /** How many instance files were left out by the pack's ignore list */
   ignoredFiles: number;
 }

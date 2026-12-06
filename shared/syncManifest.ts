@@ -1,6 +1,6 @@
 /**
- * Manifesto lido pelo mod Workbench Sync (o mod que deixa a instância do launcher igual a uma versão
- * publicada do pack). O formato é nosso; mudanças incompatíveis sobem o `format`.
+ * Manifest read by the Workbench Sync mod (the mod that makes the launcher instance match a published
+ * version of the pack). The format is ours; incompatible changes bump `format`.
  */
 
 import type { Loader } from './mods.ts';
@@ -8,34 +8,34 @@ import type { PackVersion, VersionChannel } from './packVersions.ts';
 import type { InstanceSettings } from './instance.ts';
 
 /**
- * 1: só arquivos com link direto e sha512 (Modrinth). 2: pode ter sha1 no lugar do sha512 e arquivos
- * com `url` vazio e `manual` (CurseForge). 3: configs e arquivos extras fora de mods/ (o mod só sobrescreve
- * um config quando o pack mudou aquele arquivo, e não apaga os que saem do pack). 4: arquivos `local`, sem
- * link nem página (mod próprio que cada jogador coloca à mão). O site manda o menor formato que dá, para mods
- * antigos continuarem lendo.
+ * 1: only files with a direct link and sha512 (Modrinth). 2: may have sha1 instead of sha512, and files
+ * with an empty `url` and `manual` (CurseForge). 3: configs and extra files outside mods/ (the mod only overwrites
+ * a config when the pack changed that file, and doesn't delete the ones that leave the pack). 4: `local` files, with
+ * no link or page (a custom mod each player places by hand). The site sends the lowest format that works, so older
+ * mods keep reading it.
  */
 export const SYNC_FORMAT = 4;
 export const SYNC_MOD_ID = 'workbench_sync';
 export const SYNC_CONFIG_PATH = `config/${SYNC_MOD_ID}.json`;
 
 export interface SyncFile {
-  /** Caminho relativo à pasta da instância (ex.: mods/sodium-0.6.jar) */
+  /** Path relative to the instance folder (e.g. mods/sodium-0.6.jar) */
   path: string;
-  /** Vazio quando o arquivo precisa ser baixado à mão (ver `manual`) */
+  /** Empty when the file has to be downloaded by hand (see `manual`) */
   url: string;
   sha512?: string;
   sha1?: string;
-  /** Página para o jogador baixar o arquivo (o autor não permite download por outros apps) */
+  /** Page where the player downloads the file (the author doesn't allow downloads by other apps) */
   manual?: string;
-  /** Sem link nem página: o jogador recebe o arquivo de quem monta o pack e coloca à mão (formato 4) */
+  /** No link or page: the player gets the file from the pack builder and places it by hand (format 4) */
   local?: true;
   size: number;
   /**
-   * Lado do mod. O cliente instala tudo (mods só de servidor rodam no servidor interno do single player);
-   * o servidor dedicado ignora os "client". Dependência obrigatória herda o lado de quem a exige.
+   * Mod side. The client installs everything (server-only mods run on the single-player internal server);
+   * the dedicated server skips the "client" ones. A required dependency inherits the side of whoever requires it.
    */
   side: 'client' | 'server' | 'both';
-  /** Nome e versão do mod (para mostrar na janela) */
+  /** Mod name and version (to show in the window) */
   name: string;
   version: string;
 }
@@ -52,18 +52,18 @@ export interface SyncManifest {
   format: 1 | 2 | 3 | 4;
   pack: { name: string };
   version: SyncVersionInfo;
-  /** Versões até esta (mais nova primeiro, no máx. 20) — o mod mostra as notas das que o jogador ainda não tem */
+  /** Versions up to this one (newest first, max. 20) — the mod shows the notes of the ones the player doesn't have yet */
   history: SyncVersionInfo[];
   minecraft: string;
   loader: { type: Loader; version: string };
   files: SyncFile[];
-  /** Recomendações para a instância (só quando o dev preencheu; mods antigos ignoram) */
+  /** Recommendations for the instance (only when the dev filled them in; older mods ignore them) */
   instance?: InstanceSettings;
 }
 
 const info = (v: PackVersion): SyncVersionInfo => ({ id: v.id, number: v.number, channel: v.channel, notes: v.notes, createdAt: v.createdAt });
 
-/** @param fileUrl link de download de um arquivo guardado no servidor (configs e mods próprios), pelo hash */
+/** @param fileUrl download link of a file stored on the server (configs and custom mods), by hash */
 export function toSyncManifest(v: PackVersion, history: PackVersion[], fileUrl: (sha512: string) => string): SyncManifest {
   const files: SyncFile[] = v.mods.map((m) => ({
     path: `mods/${m.file.filename}`,

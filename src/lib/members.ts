@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import type { PackActivity, PackMembers } from '../../shared/mods';
 
-/** Editores de um pack, convite e registro de atividade. */
+/** Editors of a pack, invitation and activity log. */
 
 export function usePackMembers(packId: string) {
   const [members, setMembers] = useState<PackMembers | null>(null);
@@ -33,14 +33,14 @@ export interface InviteInfo {
 export const inviteInfo = (token: string) => api<InviteInfo>(`/invites/${token}`);
 export const acceptInvite = (token: string) => api<{ packId: string }>(`/invites/${token}/accept`, { method: 'POST' });
 
-/** Atividade do pack. `refresh` muda quando o pack muda, para mostrar a ação recém-feita. */
+/** Pack activity. `refresh` changes when the pack changes, to show the action just taken. */
 export function usePackActivity(packId: string, refresh: unknown) {
   const [items, setItems] = useState<PackActivity[] | null>(null);
   const [more, setMore] = useState(true);
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
-    // espera a gravação do rascunho (que junta mudanças por 400 ms) antes de buscar
+    // waits for the draft save (which batches changes for 400 ms) before fetching
     const t = setTimeout(() => {
       api<PackActivity[]>(`/packs/${packId}/activity`)
         .then((a) => {

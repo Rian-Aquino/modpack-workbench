@@ -2,11 +2,11 @@ import { env } from './env.ts';
 import type { Loader } from '../../shared/mods.ts';
 
 /**
- * Cliente da API do CurseForge (https://docs.curseforge.com/rest-api/). Exige chave (CURSEFORGE_API_KEY);
- * sem ela, o site funciona só com o Modrinth.
+ * CurseForge API client (https://docs.curseforge.com/rest-api/). Requires a key (CURSEFORGE_API_KEY);
+ * without it, the site works with Modrinth only.
  *
- * Os termos da API proíbem salvar ou guardar em cache o que vem dela (como o packwiz faz, guardamos só os IDs;
- * veja "CurseForge" em mods.ts).
+ * The API terms forbid saving or caching what comes from it (like packwiz does, we store only the IDs;
+ * see "CurseForge" in mods.ts).
  */
 
 const API = 'https://api.curseforge.com/v1';
@@ -17,7 +17,7 @@ export const curseforgeEnabled = () => !!env.curseforgeKey;
 export const curseforgeSearchEnabled = () => curseforgeEnabled() && env.curseforgeSearch;
 
 export const CF_LOADER: Record<Loader, number> = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 };
-/** Nomes de loader que aparecem em `gameVersions` dos arquivos */
+/** Loader names that show up in the files' `gameVersions` */
 export const CF_LOADER_NAMES: Record<string, Loader> = { Forge: 'forge', NeoForge: 'neoforge', Fabric: 'fabric', Quilt: 'quilt' };
 const LOADER_BY_TYPE: Record<number, Loader> = { 1: 'forge', 4: 'fabric', 5: 'quilt', 6: 'neoforge' };
 export const cfLoaderOfType = (t: number | null | undefined) => (t ? LOADER_BY_TYPE[t] : undefined);
@@ -36,7 +36,7 @@ function release() {
 }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
-  if (!env.curseforgeKey) throw new Error('CurseForge não configurado (falta CURSEFORGE_API_KEY no server/.env)');
+  if (!env.curseforgeKey) throw new Error('CurseForge is not configured (CURSEFORGE_API_KEY missing in server/.env)');
   for (let attempt = 0; ; attempt++) {
     await acquire();
     let res: Response;
@@ -56,10 +56,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     if (res.status === 403)
       throw new Error(
         path.startsWith('/mods/search')
-          ? 'a chave do CurseForge funciona, mas não tem acesso à busca (o CurseForge libera a busca só para algumas chaves)'
-          : 'o CurseForge recusou a chave da API (CURSEFORGE_API_KEY)',
+          ? 'the CurseForge key works, but it has no access to search (CurseForge enables search only for some keys)'
+          : 'CurseForge rejected the API key (CURSEFORGE_API_KEY)',
       );
-    if (!res.ok) throw new Error(`CurseForge respondeu ${res.status} em ${path.split('?')[0]}`);
+    if (!res.ok) throw new Error(`CurseForge answered ${res.status} on ${path.split('?')[0]}`);
     return (await res.json()) as T;
   }
 }
@@ -111,18 +111,18 @@ interface Paged<T> {
 }
 
 const PAGE = 50;
-/** A API não devolve além de index + pageSize = 10.000 */
+/** The API returns nothing past index + pageSize = 10,000 */
 const MAX_RESULTS = 10_000;
 
 export const curseforge = {
   async mods(ids: number[]): Promise<CfMod[]> {
     const out: CfMod[] = [];
     for (let i = 0; i < ids.length; i += 200) out.push(...(await call<{ data: CfMod[] }>('/mods', { modIds: ids.slice(i, i + 200), filterPcOnly: true })).data);
-    // só mods de Minecraft (não modpacks, resource packs etc.: o Workbench Sync põe tudo em mods/)
+    // Minecraft mods only (not modpacks, resource packs etc.: Workbench Sync puts everything in mods/)
     return out.filter((m) => m.gameId === MINECRAFT_GAME_ID && m.classId === MODS_CLASS_ID);
   },
 
-  /** Todos os arquivos do mod (as páginas depois da primeira são pedidas em paralelo). */
+  /** All files of the mod (the pages after the first are requested in parallel). */
   async files(modId: number): Promise<CfFile[]> {
     const first = await call<Paged<CfFile>>(`/mods/${modId}/files?index=0&pageSize=${PAGE}`);
     const total = Math.min(first.pagination.totalCount, MAX_RESULTS);
@@ -131,7 +131,7 @@ export const curseforge = {
     return [...first.data, ...(await Promise.all(rest)).flatMap((p) => p.data)];
   },
 
-  /** Identifica arquivos pela impressão digital (murmur2 do CurseForge). Devolve fingerprint -> arquivo. */
+  /** Identifies files by fingerprint (CurseForge's murmur2). Returns fingerprint -> file. */
   async fingerprints(fps: number[]): Promise<Map<number, CfFile>> {
     const out = new Map<number, CfFile>();
     for (let i = 0; i < fps.length; i += 500) {
@@ -141,7 +141,7 @@ export const curseforge = {
     return out;
   },
 
-  /** Arquivos específicos pelo ID (com o link de download do momento). */
+  /** Specific files by ID (with the current download link). */
   async filesByIds(fileIds: number[]): Promise<CfFile[]> {
     const out: CfFile[] = [];
     for (let i = 0; i < fileIds.length; i += 500) out.push(...(await call<{ data: CfFile[] }>('/mods/files', { fileIds: fileIds.slice(i, i + 500) })).data);
@@ -154,7 +154,7 @@ export const curseforge = {
     const params = new URLSearchParams({
       gameId: String(MINECRAFT_GAME_ID),
       classId: String(MODS_CLASS_ID),
-      // 2 = popularidade (o CurseForge não tem ordem por relevância)
+      // 2 = popularity (CurseForge has no relevance order)
       sortField: '2',
       sortOrder: 'desc',
       index: String(offset),
@@ -162,7 +162,7 @@ export const curseforge = {
     });
     if (query.trim()) params.set('searchFilter', query.trim());
     if (opts.mc) params.set('gameVersion', opts.mc);
-    // a API pede o loader junto com a versão do MC; com vários (pack com Sinytra Connector), vale o do pack
+    // the API wants the loader together with the MC version; with several (pack with Sinytra Connector), the pack's one wins
     const loader = opts.loader?.split(',')[0] as Loader | undefined;
     if (loader && opts.mc && CF_LOADER[loader]) params.set('modLoaderType', String(CF_LOADER[loader]));
     const r = await call<Paged<CfMod>>(`/mods/search?${params}`);

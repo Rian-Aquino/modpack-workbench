@@ -1,0 +1,20 @@
+{
+  "openMenu": "Open menu",
+  "groups": {
+    "explore": "Explore",
+    "mine": "My space",
+    "project": "Project"
+  },
+  "catalog": "Catalog",
+  "tags": "Tags",
+  "packs": "Modpacks",
+  "roadmap": "Roadmap",
+  "roles": {
+    "admin": "Administrator",
+    "moderator": "Moderator"
+  },
+  "signOut": "Sign out",
+  "signInTitle": "Sign in to your account",
+  "signInHint": "To build packs and vote on tags.",
+  "signIn": "Sign in"
+}

@@ -1,0 +1,63 @@
+{
+  "loaderVersion": {
+    "label": "Loader version",
+    "loading": "Loading…",
+    "none": "No versions",
+    "choose": "Choose the version",
+    "nothingFound": "No version with that number",
+    "loadFailed": "Couldn't load the versions",
+    "noneForMc": "{{loader}} has no version for MC {{mc}}",
+    "recommended": "recommended",
+    "beta": "beta"
+  },
+  "instance": {
+    "title": "Recommended instance",
+    "hint": "Goes out with the next published version. The Prism instance starts with these values. Updates never change anything on their own: Workbench Sync warns players who were still on the previous recommendation and never touches what a player chose.",
+    "memory": "Recommended memory",
+    "none": "no recommendation",
+    "minimum": "Minimum",
+    "minimumHint": "Below this, Workbench Sync always warns",
+    "optional": "optional",
+    "javaArgs": "Java arguments",
+    "javaArgsPlaceholder": "optional, e.g. -XX:+UseZGC -XX:+ZGenerational"
+  },
+  "dev": {
+    "title": "Developer mode",
+    "on": "on",
+    "intro": "To build the pack while testing in game: add, swap or remove mods in your instance's <code>mods</code> folder. When the game starts, Workbench Sync identifies each .jar on Modrinth and CurseForge and offers to send the list to this pack's draft. Then just publish the version here.",
+    "bullet1": "The Prism instance comes with the current draft (Minecraft, loader, memory), the Testing channel link and your key; the kit is for other launchers. Don't give either of them to players: with the key, anyone can change the draft.",
+    "bullet2": "A .jar that isn't on either platform comes in as a custom mod (the file goes to the site's server; you can swap it for a link in the “Custom mods” card).",
+    "bullet3": "Each editor of the pack downloads their own instance. The site merges the changes: what another editor did in the draft stays there, and if both changed the same mod the game window asks which one to keep.",
+    "prism": "Developer instance (Prism)",
+    "kit": "Kit (other launchers)",
+    "turnOff": "Turn off",
+    "kitCreated": "Kit created {{when}}",
+    "lastUsed": " · the instance sent changes {{when}}",
+    "notUsed": " · not used yet",
+    "prismDownloaded": "Developer instance downloaded. In Prism: Add Instance → Import.",
+    "kitDownloaded": "Developer kit downloaded. Extract it into your instance folder.",
+    "kitFailed": "Couldn't create the kit",
+    "newKeyTitle": "Create a new key?",
+    "newKeyMsg": "The previous developer instance stops sending changes. Use the new one.",
+    "newKeyConfirm": "Create and download",
+    "turnOffTitle": "Turn developer mode off?",
+    "turnOffMsg": "The developer kit stops sending changes to this pack. The instance keeps receiving versions as usual.",
+    "turnedOff": "Developer mode turned off."
+  },
+  "files": {
+    "title": "Configs",
+    "hint": "They go out with the next published version. For players, a config is only replaced when the pack changed that file; whatever they changed in the others stays as it is.",
+    "empty": "No configs in the draft. With developer mode, the instance sends the {{roots}} folders along with the mods.",
+    "filter": "Filter by path",
+    "ignoreFolder": "Remove the folder from the pack and ignore it",
+    "ignore": "Ignore {{path}}",
+    "view": "View the file",
+    "viewPath": "View {{path}}",
+    "ignoreFile": "Remove from the pack and ignore",
+    "noMatch": "No file with “{{q}}”.",
+    "ignoredTitle": "Ignored (the instance doesn't send them):",
+    "unignore": "Send {{path}} again",
+    "ignoredHint": "Remove it from the list for the instance to send it again on the next push.",
+    "ignored": "{{path}} left the draft and the instance won't send it anymore."
+  }
+}

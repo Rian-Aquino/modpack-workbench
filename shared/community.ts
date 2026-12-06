@@ -1,30 +1,17 @@
 /**
- * Tipos e regras compartilhados entre o site (src/) e o servidor (server/).
+ * Types and rules shared between the site (src/) and the server (server/).
+ * Labels shown to users live in the site's translations (src/i18n, `community.*`).
  */
 
 /**
- * - category: só agrupa (não recebe votos)
- * - capability: substitui/otimiza um sistema do jogo → dois mods com a mesma capacidade PODEM ser redundantes
- * - feature: adiciona/faz algo (biomas, estruturas, animações…) → mods convivem
- * - trait: característica (leve, biblioteca, estilo vanilla…)
- * - ecosystem: integração/addon (addon de Create, integração com JEI…)
+ * - category: only groups (takes no votes)
+ * - capability: replaces/optimizes a game system → two mods with the same capability MAY be redundant
+ * - feature: adds/does something (biomes, structures, animations…) → mods live together
+ * - trait: a trait (lightweight, library, vanilla style…)
+ * - ecosystem: integration/addon (Create addon, JEI integration…)
  */
 export type TagKind = 'category' | 'capability' | 'feature' | 'trait' | 'ecosystem';
 export const TAG_KINDS: TagKind[] = ['category', 'capability', 'feature', 'trait', 'ecosystem'];
-export const TAG_KIND_LABEL: Record<TagKind, string> = {
-  category: 'Categoria',
-  capability: 'Capacidade',
-  feature: 'Funcionalidade',
-  trait: 'Característica',
-  ecosystem: 'Ecossistema',
-};
-export const TAG_KIND_HELP: Record<TagKind, string> = {
-  category: 'Só agrupa outras tags; não recebe votos.',
-  capability: 'Substitui ou otimiza um sistema do jogo. Dois mods com a mesma capacidade podem ser redundantes — o montador avisa.',
-  feature: 'Adiciona ou faz algo (biomas, estruturas, animações…). Mods com a mesma funcionalidade convivem.',
-  trait: 'Característica do mod: leve, biblioteca, estilo vanilla…',
-  ecosystem: 'Integração ou addon de outro mod.',
-};
 
 export type TagStatus = 'approved' | 'proposed' | 'rejected' | 'deprecated';
 
@@ -38,7 +25,7 @@ export interface CommunityTag {
   aliasOf: string | null;
   createdBy: string | null;
   createdAt: number;
-  /** quantos mods têm essa tag com score acima do limite */
+  /** how many mods have this tag with a score above the threshold */
   modCount: number;
 }
 
@@ -46,24 +33,12 @@ export interface ModTagScore {
   tagId: string;
   up: number;
   down: number;
-  /** voto do usuário atual: 1, -1 ou 0 */
+  /** the current user's vote: 1, -1 or 0 */
   myVote: number;
 }
 
 export type PairKind = 'redundant' | 'complementary' | 'incompatible' | 'needs_patch';
 export const PAIR_KINDS: PairKind[] = ['redundant', 'complementary', 'incompatible', 'needs_patch'];
-export const PAIR_LABEL: Record<PairKind, string> = {
-  redundant: 'Redundantes (fazem a mesma coisa)',
-  complementary: 'Complementares (funcionam juntos)',
-  incompatible: 'Incompatíveis (quebram juntos)',
-  needs_patch: 'Precisam de patch para funcionar juntos',
-};
-export const PAIR_SHORT: Record<PairKind, string> = {
-  redundant: 'redundantes',
-  complementary: 'complementares',
-  incompatible: 'incompatíveis',
-  needs_patch: 'precisam de patch',
-};
 
 export interface PairClaim {
   id: string;
@@ -82,14 +57,14 @@ export interface PairClaim {
 
 export type Role = 'user' | 'moderator' | 'admin';
 
-// ---------------- regras de pontuação ----------------
+// ---------------- scoring rules ----------------
 
-/** Fração de "concordo". */
+/** Share of "agree" votes. */
 export const ratio = (up: number, down: number) => (up + down ? up / (up + down) : 0);
 
 /**
- * Limite inferior do intervalo de Wilson (95%): pontuação conservadora que considera
- * quantos votos existem. 1 voto positivo ≈ 0.21; 10 de 10 ≈ 0.72; 50 de 50 ≈ 0.93.
+ * Lower bound of the Wilson interval (95%): a conservative score that takes into account
+ * how many votes there are. 1 upvote ≈ 0.21; 10 of 10 ≈ 0.72; 50 of 50 ≈ 0.93.
  */
 export function wilson(up: number, down: number, z = 1.96) {
   const n = up + down;
@@ -99,8 +74,8 @@ export function wilson(up: number, down: number, z = 1.96) {
 }
 
 /**
- * Uma tag/relação "vale" quando a maioria concorda e há votos suficientes.
- * Os mínimos são baixos de propósito enquanto a comunidade é pequena — ajuste aqui.
+ * A tag/relation "counts" when most voters agree and there are enough votes.
+ * The minimums are low on purpose while the community is small — tune them here.
  */
 export const MIN_VOTES = 1;
 export const MIN_RATIO = 0.6;

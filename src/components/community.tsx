@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { ActionIcon, Anchor, Badge, Box, Button, Collapse, Group, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { IconChevronDown, IconChevronUp, IconTrash } from '@tabler/icons-react';
 import type { ModInfo } from '../lib/types';
@@ -9,18 +10,19 @@ import { suggestTags } from '../lib/featureKb';
 import { go } from '../lib/router';
 import { ModSearch, SearchBox } from './common';
 import { ActionLink } from './ui';
-import { isAccepted, PAIR_KINDS, PAIR_LABEL, PAIR_SHORT, pct, TAG_KIND_LABEL, type ModTagScore, type PairKind } from '../../shared/community';
+import { isAccepted, PAIR_KINDS, pct, type ModTagScore, type PairKind } from '../../shared/community';
 
 export { pct };
 
 export const PAIR_COLOR: Record<PairKind, string> = { incompatible: 'red', redundant: 'yellow', complementary: 'grass', needs_patch: 'blue' };
 
 export function CTagChip({ index, tagId, score, onClick }: { index: TagIndex; tagId: string; score?: ModTagScore; onClick?: () => void }) {
+  const { t: tr } = useTranslation();
   const t = index.byId.get(tagId);
   if (!t) return null;
   const color = tagColor(index, tagId);
   return (
-    <Tooltip label={`${index.path(tagId)} · ${TAG_KIND_LABEL[t.kind]}${score ? ` · ${score.up} concordam, ${score.down} discordam` : ''}`}>
+    <Tooltip label={`${index.path(tagId)} · ${tr(`community.tagKind.${t.kind}.label`)}${score ? ` · ${tr('community.votesTooltip', { up: score.up, down: score.down })}` : ''}`}>
       <Badge
         color={color}
         variant="light"
@@ -35,14 +37,15 @@ export function CTagChip({ index, tagId, score, onClick }: { index: TagIndex; ta
   );
 }
 
-/** Chips das tags aceitas de um mod; sem tag, mostra "sem tag" (ou nada, com `quiet`). */
+/** Chips of a mod's accepted tags; with no tag, shows "no tag" (or nothing, with `quiet`). */
 export function ModTagChips({ index, scores, max = 6, quiet }: { index: TagIndex; scores: ModTagScore[] | undefined; max?: number; quiet?: boolean }) {
-  // só tags ativas (obsoletas, como as antigas "Só cliente", não aparecem)
+  const { t } = useTranslation();
+  // only active tags (deprecated ones, like the old "Client only", don't show up)
   const acc = acceptedTags(scores).filter((s) => index.active(s.tagId));
   if (!acc.length)
     return quiet ? null : (
       <Text size="xs" c="dimmed">
-        sem tag
+        {t('community.noTag')}
       </Text>
     );
   return (
@@ -59,8 +62,9 @@ export function ModTagChips({ index, scores, max = 6, quiet }: { index: TagIndex
   );
 }
 
-/** Busca de tag por nome/caminho. */
+/** Tag search by name/path. */
 export function TagSearch({ index, exclude, onPick, placeholder, size }: { index: TagIndex; exclude?: Set<string>; onPick: (tagId: string) => void; placeholder?: string; size?: 'xs' | 'sm' }) {
+  const { t: tr } = useTranslation();
   const [q, setQ] = useState('');
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -75,7 +79,7 @@ export function TagSearch({ index, exclude, onPick, placeholder, size }: { index
       items={results}
       getKey={(t) => t.id}
       onPick={(t) => onPick(t.id)}
-      placeholder={placeholder ?? 'Buscar tag (ex.: culling, LOD, biomas)…'}
+      placeholder={placeholder ?? tr('community.searchTag')}
       renderItem={(t) => (
         <Stack gap={0}>
           <Group gap={6}>
@@ -85,7 +89,7 @@ export function TagSearch({ index, exclude, onPick, placeholder, size }: { index
             </Text>
             {t.status === 'proposed' && (
               <Badge size="xs" color="yellow">
-                proposta
+                {tr('community.proposed')}
               </Badge>
             )}
           </Group>
@@ -96,9 +100,9 @@ export function TagSearch({ index, exclude, onPick, placeholder, size }: { index
       )}
       empty={
         <>
-          Nenhuma tag encontrada.{' '}
+          {tr('community.noTagFound')}{' '}
           <Anchor size="sm" href="#/tags/propose" onMouseDown={() => setQ('')}>
-            Propor “{q.trim()}” →
+            {tr('community.proposeNew', { name: q.trim() })}
           </Anchor>
         </>
       }
@@ -107,15 +111,16 @@ export function TagSearch({ index, exclude, onPick, placeholder, size }: { index
 }
 
 export function VoteButtons({ up, down, mine, onVote, disabled }: { up: number; down: number; mine: number; onVote: (v: 1 | -1 | 0) => void; disabled?: boolean }) {
+  const { t } = useTranslation();
   return (
     <Group gap={2} wrap="nowrap">
-      <Tooltip label="Concordo">
+      <Tooltip label={t('community.agree')}>
         <Button size="compact-xs" variant={mine === 1 ? 'filled' : 'subtle'} color={mine === 1 ? 'grass' : 'gray'} disabled={disabled} onClick={() => onVote(mine === 1 ? 0 : 1)}>
           <IconChevronUp size={14} style={{ marginRight: 2 }} />
           {up}
         </Button>
       </Tooltip>
-      <Tooltip label="Discordo">
+      <Tooltip label={t('community.disagree')}>
         <Button size="compact-xs" variant={mine === -1 ? 'filled' : 'subtle'} color={mine === -1 ? 'red' : 'gray'} disabled={disabled} onClick={() => onVote(mine === -1 ? 0 : -1)}>
           <IconChevronDown size={14} style={{ marginRight: 2 }} />
           {down}
@@ -125,15 +130,16 @@ export function VoteButtons({ up, down, mine, onVote, disabled }: { up: number; 
   );
 }
 
-/** Seção de tags da comunidade na ficha do mod: votar, adicionar, sugestões. */
+/** Community tags section on the mod page: vote, add, suggestions. */
 export function ModTagVoter({ mod }: { mod: ModInfo }) {
+  const { t: tr } = useTranslation();
   const index = useTagIndex();
   const { user } = useCurrentUser();
   const scores = useModTags([mod.id]).get(mod.id) ?? [];
   if (index.state === 'error')
     return (
       <Text size="sm" c="yellow">
-        Servidor indisponível: {index.error}
+        {tr('community.serverDown', { error: index.error })}
       </Text>
     );
 
@@ -146,7 +152,7 @@ export function ModTagVoter({ mod }: { mod: ModInfo }) {
     <Stack gap={6}>
       {sorted.length === 0 && (
         <Text size="sm" c="dimmed">
-          Nenhuma tag ainda. Adicione abaixo — sua tag conta como um voto “concordo”.
+          {tr('community.noTagsYet')}
         </Text>
       )}
       {sorted.map((s) => (
@@ -160,11 +166,11 @@ export function ModTagVoter({ mod }: { mod: ModInfo }) {
           <VoteButtons up={s.up} down={s.down} mine={s.myVote} onVote={(v) => vote(s.tagId, v)} />
         </Group>
       ))}
-      <TagSearch index={index} exclude={have} onPick={(id) => vote(id, 1)} placeholder="+ Adicionar tag…" />
+      <TagSearch index={index} exclude={have} onPick={(id) => vote(id, 1)} placeholder={tr('community.addTag')} />
       {suggestions.length > 0 && (
         <Group gap={4}>
           <Text size="xs" c="dimmed">
-            Sugestões:
+            {tr('community.suggestions')}
           </Text>
           {suggestions.map((t) => (
             <Tooltip key={t} label={index.path(t)}>
@@ -177,18 +183,16 @@ export function ModTagVoter({ mod }: { mod: ModInfo }) {
       )}
       {!user && (
         <Text size="xs" c="dimmed">
-          <ActionLink size="xs" onClick={goLogin}>
-            Entre
-          </ActionLink>{' '}
-          para votar.
+          <Trans i18nKey="community.signInToVote" components={{ link: <ActionLink size="xs" onClick={goLogin} /> }} />
         </Text>
       )}
     </Stack>
   );
 }
 
-/** Relações deste mod com outros (redundante, complementar, incompatível…), votadas pela comunidade. */
+/** Relations of this mod with others (redundant, complementary, incompatible…), voted by the community. */
 export function PairRelations({ mod, onOpen }: { mod: ModInfo; onOpen?: (id: string) => void }) {
+  const { t } = useTranslation();
   const { user } = useCurrentUser();
   const claims = usePairs([mod.id], 'involving');
   const [open, setOpen] = useState(false);
@@ -212,7 +216,7 @@ export function PairRelations({ mod, onOpen }: { mod: ModInfo; onOpen?: (id: str
     <Stack gap={6}>
       {claims.length === 0 && (
         <Text size="sm" c="dimmed">
-          Nenhuma relação registrada.
+          {t('community.noRelations')}
         </Text>
       )}
       {claims.map((c) => {
@@ -224,9 +228,9 @@ export function PairRelations({ mod, onOpen }: { mod: ModInfo; onOpen?: (id: str
             <Box style={{ minWidth: 0 }}>
               <Text size="sm" component="div">
                 <Badge size="sm" color={PAIR_COLOR[c.kind] ?? 'gray'}>
-                  {PAIR_SHORT[c.kind]}
+                  {t(`community.pair.${c.kind}.short`)}
                 </Badge>{' '}
-                com <ActionLink onClick={() => (onOpen ? onOpen(otherId) : go(`catalog/${otherId}`))}>{otherName}</ActionLink>{' '}
+                {t('community.relationWith')} <ActionLink onClick={() => (onOpen ? onOpen(otherId) : go(`catalog/${otherId}`))}>{otherName}</ActionLink>{' '}
                 <Text span size="xs" c="dimmed">
                   {pct(c.up, c.down)}
                 </Text>
@@ -236,7 +240,7 @@ export function PairRelations({ mod, onOpen }: { mod: ModInfo; onOpen?: (id: str
                   {c.note}{' '}
                   {c.sourceUrl && (
                     <Anchor size="xs" href={c.sourceUrl} target="_blank" rel="noreferrer">
-                      fonte ↗
+                      {t('community.source')}
                     </Anchor>
                   )}
                 </Text>
@@ -245,8 +249,21 @@ export function PairRelations({ mod, onOpen }: { mod: ModInfo; onOpen?: (id: str
             <Group gap={2} wrap="nowrap">
               <VoteButtons up={c.up} down={c.down} mine={c.myVote} onVote={(v) => (user ? votePair(c.id, v) : goLogin())} />
               {isModerator(user) && (
-                <Tooltip label="Apagar relação">
-                  <ActionIcon size="sm" variant="subtle" color="red" onClick={() => confirmAction({ title: 'Apagar relação', message: 'Esta relação e os votos dela serão apagados.', confirmLabel: 'Apagar', danger: true, onConfirm: () => deletePair(c.id) })}>
+                <Tooltip label={t('community.deleteRelation')}>
+                  <ActionIcon
+                    size="sm"
+                    variant="subtle"
+                    color="red"
+                    onClick={() =>
+                      confirmAction({
+                        title: t('community.deleteRelation'),
+                        message: t('community.deleteRelationMsg'),
+                        confirmLabel: t('community.delete'),
+                        danger: true,
+                        onConfirm: () => deletePair(c.id),
+                      })
+                    }
+                  >
                     <IconTrash size={14} />
                   </ActionIcon>
                 </Tooltip>
@@ -257,27 +274,27 @@ export function PairRelations({ mod, onOpen }: { mod: ModInfo; onOpen?: (id: str
       })}
       <Box>
         <ActionLink size="sm" onClick={() => setOpen((o) => !o)}>
-          {open ? '− Cancelar' : '+ Registrar relação com outro mod'}
+          {open ? t('community.cancelRelation') : t('community.addRelation')}
         </ActionLink>
         <Collapse expanded={open}>
           <Stack gap={6} mt={6}>
-            <Select allowDeselect={false} data={PAIR_KINDS.map((k) => ({ value: k, label: PAIR_LABEL[k] }))} value={kind} onChange={(v) => v && setKind(v as PairKind)} />
+            <Select allowDeselect={false} data={PAIR_KINDS.map((k) => ({ value: k, label: t(`community.pair.${k}.label`) }))} value={kind} onChange={(v) => v && setKind(v as PairKind)} />
             {other ? (
               <Group gap="xs">
                 <Text size="sm">
-                  com <b>{other.name}</b>
+                  <Trans i18nKey="community.withMod" values={{ name: other.name }} components={{ b: <b /> }} />
                 </Text>
                 <Button size="compact-xs" variant="subtle" onClick={() => setOther(null)}>
-                  trocar
+                  {t('community.change')}
                 </Button>
               </Group>
             ) : (
-              <ModSearch exclude={new Set([mod.id])} onPick={setOther} placeholder="Com qual mod?" />
+              <ModSearch exclude={new Set([mod.id])} onPick={setOther} placeholder={t('community.whichMod')} />
             )}
-            <TextInput placeholder="Observação (opcional)" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-            <TextInput placeholder="Link de fonte: issue, wiki… (opcional)" value={source} onChange={(e) => setSource(e.currentTarget.value)} />
+            <TextInput placeholder={t('community.note')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+            <TextInput placeholder={t('community.sourceLink')} value={source} onChange={(e) => setSource(e.currentTarget.value)} />
             <Button disabled={!other} onClick={submit}>
-              Registrar
+              {t('community.record')}
             </Button>
           </Stack>
         </Collapse>

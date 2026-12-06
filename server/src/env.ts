@@ -6,30 +6,30 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const required = (name: string) => {
   const v = process.env[name];
-  if (!v) throw new Error(`Variável de ambiente ${name} não definida (veja server/.env.example).`);
+  if (!v) throw new Error(`Environment variable ${name} is not set (see server/.env.example).`);
   return v;
 };
 
 export const env = {
   port: Number(process.env.PORT ?? 8787),
-  /** URL pública do site (o front). Em dev, o Vite faz proxy de /api para este servidor. */
+  /** Public URL of the site (the front end). In dev, Vite proxies /api to this server. */
   baseUrl: process.env.BETTER_AUTH_URL ?? 'http://localhost:5178',
   secret: required('BETTER_AUTH_SECRET'),
   databasePath: resolve(import.meta.dirname, '..', process.env.DATABASE_PATH ?? 'data/app.db'),
   googleClientId: process.env.GOOGLE_CLIENT_ID,
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
-  /** E-mails que viram admin ao se cadastrar (separados por vírgula). Se vazio, o primeiro usuário vira admin. */
+  /** E-mails that become admin on sign-up (comma-separated). If empty, the first user becomes admin. */
   adminEmails: (process.env.ADMIN_EMAILS ?? '')
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
-  /** Chave da API do CurseForge (https://console.curseforge.com). Sem ela, só Modrinth. */
+  /** CurseForge API key (https://console.curseforge.com). Without it, Modrinth only. */
   curseforgeKey: process.env.CURSEFORGE_API_KEY?.trim() || undefined,
-  /** Busca por texto no CurseForge (desligada por padrão: sem ela, os mods entram pelo ID do projeto) */
+  /** Text search on CurseForge (off by default: without it, mods come in by project ID) */
   curseforgeSearch: process.env.CURSEFORGE_SEARCH === '1',
-  /** .jar do mod Workbench Sync, distribuído no kit (compilado no projeto do mod) */
+  /** .jar of the Workbench Sync mod, shipped in the kit (built in the mod's project) */
   syncJarPath: resolve(import.meta.dirname, '..', process.env.SYNC_JAR ?? 'data/workbench-sync.jar'),
-  /** Configs e arquivos extras dos packs, guardados pelo conteúdo */
+  /** Pack configs and extra files, stored by content */
   blobDir: resolve(import.meta.dirname, '..', process.env.BLOB_DIR ?? 'data/blobs'),
   production: process.env.NODE_ENV === 'production' || process.argv.includes('--prod'),
 };

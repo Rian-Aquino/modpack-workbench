@@ -4,13 +4,14 @@ import { dirname } from 'node:path';
 import SQLite from 'better-sqlite3';
 import { Kysely, SqliteDialect, sql, type Generated } from 'kysely';
 import { env } from './env.ts';
+import { ENGLISH_TAGS } from './englishTags.ts';
 
 mkdirSync(dirname(env.databasePath), { recursive: true });
 export const sqlite = new SQLite(env.databasePath);
 sqlite.pragma('journal_mode = WAL');
 sqlite.pragma('foreign_keys = ON');
 
-// Tabelas do Better Auth (user, session, account, verification) são criadas por ele mesmo.
+// Better Auth tables (user, session, account, verification) are created by Better Auth itself.
 export interface UserTable {
   id: string;
   name: string;
@@ -77,17 +78,17 @@ export interface PackTable {
   pinned: string;
   /** JSON string[] */
   ignored_warnings: string;
-  /** JSON PackFile[]: configs e arquivos extras do rascunho */
+  /** JSON PackFile[]: configs and extra files of the draft */
   files: string;
-  /** JSON string[]: caminhos (ou pastas, terminadas em "/") que a instância não manda para o rascunho */
+  /** JSON string[]: paths (or folders, ending in "/") that the instance doesn't send to the draft */
   ignored_files: string;
-  /** JSON InstanceSettings: memória e argumentos Java recomendados */
+  /** JSON InstanceSettings: recommended memory and Java arguments */
   instance_settings: string;
-  /** JSON OwnMod[]: .jar fora do Modrinth e do CurseForge */
+  /** JSON OwnMod[]: .jar files outside Modrinth and CurseForge */
   own_mods: string;
-  /** código do convite para editores (null = convites desligados) */
+  /** invitation code for editors (null = invitations off) */
   invite_token: string | null;
-  /** código do link secreto do manifesto (para o launcher baixar sem login) */
+  /** code of the manifest's secret link (so the launcher downloads without signing in) */
   share_token: string;
   created_at: number;
   updated_at: number;
@@ -113,17 +114,17 @@ export interface PackVersionTable {
   created_at: number;
 }
 
-/** Chave de desenvolvedor: deixa o Workbench Sync de uma instância mandar a lista de mods para o rascunho do pack. */
+/** Developer key: lets an instance's Workbench Sync send the mod list to the pack's draft. */
 export interface PackDevKeyTable {
   pack_id: string;
   user_id: string;
-  /** sha256 da chave (a chave em si só vai no kit) */
+  /** sha256 of the key (the key itself only goes in the kit) */
   key_hash: string;
   created_at: number;
   last_used_at: number | null;
 }
 
-/** Editores de um pack (o dono fica em pack.user_id). */
+/** Editors of a pack (the owner is in pack.user_id). */
 export interface PackMemberTable {
   pack_id: string;
   user_id: string;
@@ -131,13 +132,13 @@ export interface PackMemberTable {
 }
 
 /**
- * O que a instância de um editor mandou por último para o rascunho (veja shared/devPush.ts): serve de base para
- * juntar as mudanças dele com as dos outros editores.
+ * What an editor's instance last sent to the draft (see shared/devPush.ts): the base used to merge
+ * their changes with the other editors' changes.
  */
 export interface PackDevBaseTable {
   pack_id: string;
   user_id: string;
-  /** versão publicada que a instância tinha instalada quando mandou */
+  /** published version the instance had installed when it sent */
   version_id: string;
   /** JSON DevSnapshot */
   snapshot: string;
@@ -204,7 +205,7 @@ export interface DB {
 
 export const db = new Kysely<DB>({ dialect: new SqliteDialect({ database: sqlite }) });
 
-/** Migrações das tabelas do app, em ordem. Nunca edite uma já aplicada — adicione uma nova. */
+/** Migrations of the app tables, in order. Never edit one that was already applied — add a new one. */
 const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
   {
     name: '001_community_tags',
@@ -280,7 +281,7 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
     },
   },
   {
-    // o servidor passa a ser o catálogo: guarda os dados da plataforma, versões e os packs de cada conta
+    // the server becomes the catalog: it stores the platform data, versions and each account's packs
     name: '002_server_catalog_and_packs',
     async up(db) {
       const cols: [string, 'text' | 'integer', unknown][] = [
@@ -336,15 +337,15 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
     },
   },
   {
-    // "Só cliente" / "Só servidor" viraram uma propriedade do mod (lado), vinda da plataforma.
-    // As tags ficam obsoletas (somem das buscas e chips); os votos antigos continuam guardados.
+    // "Client only" / "Server only" became a property of the mod (side), coming from the platform.
+    // The tags are deprecated (they disappear from searches and chips); the old votes are kept.
     name: '003_side_tags_to_mod_env',
     up: async (db) => {
       await db.updateTable('tag').set({ status: 'deprecated', updated_at: Date.now() }).where('id', 'in', ['client-only', 'server-only']).execute();
     },
   },
   {
-    // versões publicadas dos packs (imutáveis) e o link secreto que os launchers usam para baixá-las
+    // published pack versions (immutable) and the secret link launchers use to download them
     name: '004_pack_versions',
     up: async (db) => {
       await db.schema.alterTable('pack').addColumn('share_token', 'text').execute();
@@ -371,9 +372,9 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
     },
   },
   {
-    // Termos da API do CurseForge: nada que vem dela pode ficar salvo. Do CurseForge o banco passa a guardar só
-    // IDs (a linha do mod, para votos e relações) e, nas versões publicadas, nome, arquivo e sha1 — como o
-    // packwiz. Links de download, tamanhos e versões são buscados na API quando precisa.
+    // CurseForge API terms: nothing that comes from it may be stored. From CurseForge the database now keeps only
+    // IDs (the mod row, for votes and relations) and, in published versions, name, file and sha1 — like
+    // packwiz. Download links, sizes and versions are fetched from the API when needed.
     name: '005_curseforge_ids_only',
     up: async (db) => {
       await db.deleteFrom('mod_version').where('mod_id', 'like', 'cf-%').execute();
@@ -421,7 +422,7 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
     },
   },
   {
-    // modo desenvolvedor do Workbench Sync: a instância manda os mods dela para o rascunho do pack
+    // Workbench Sync developer mode: the instance sends its mods to the pack's draft
     name: '006_pack_dev_keys',
     up: async (db) => {
       await db.schema
@@ -436,7 +437,7 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
     },
   },
   {
-    // modo desenvolvedor, fase 2: configs e arquivos extras no rascunho e nas versões
+    // developer mode, phase 2: configs and extra files in the draft and in versions
     name: '007_pack_files',
     up: async (db) => {
       await db.schema
@@ -454,7 +455,7 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
     },
   },
   {
-    // recomendações para a instância do launcher (memória e argumentos Java), usadas no zip do Prism
+    // recommendations for the launcher instance (memory and Java arguments), used in the Prism zip
     name: '008_instance_settings',
     up: async (db) => {
       await db.schema
@@ -468,7 +469,7 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
     },
   },
   {
-    // mods próprios (.jar fora das plataformas) e vários editores por pack
+    // custom mods (.jar files outside the platforms) and several editors per pack
     name: '009_own_mods_and_editors',
     up: async (db) => {
       await db.schema
@@ -485,7 +486,7 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
         .addPrimaryKeyConstraint('pack_member_pk', ['pack_id', 'user_id'])
         .execute();
       await db.schema.createIndex('pack_member_user').on('pack_member').column('user_id').execute();
-      // registro de atividade de cada pack
+      // activity log of each pack
       await db.schema.createIndex('audit_entity').on('audit_log').columns(['entity', 'entity_id', 'id']).execute();
       await db.schema
         .createTable('pack_dev_base')
@@ -498,9 +499,21 @@ const migrations: { name: string; up: (db: Kysely<any>) => Promise<void> }[] = [
         .execute();
     },
   },
+  {
+    // the platform went English: the default tags (seeded in Portuguese) get English names and descriptions.
+    // Ids and votes stay; a name or description a moderator already changed is left alone.
+    name: '010_english_tags',
+    up: async (db) => {
+      const now = Date.now();
+      for (const [id, ptName, enName, ptDescription, enDescription] of ENGLISH_TAGS) {
+        await db.updateTable('tag').set({ name: enName, updated_at: now }).where('id', '=', id).where('name', '=', ptName).execute();
+        if (ptDescription !== enDescription) await db.updateTable('tag').set({ description: enDescription, updated_at: now }).where('id', '=', id).where('description', '=', ptDescription).execute();
+      }
+    },
+  },
 ];
 
-/** Código aleatório do link secreto de um pack (24 caracteres, seguro para URL). */
+/** Random code of a pack's secret link (24 characters, URL-safe). */
 export const newShareToken = () => randomBytes(18).toString('base64url');
 
 export async function migrateApp() {
@@ -517,7 +530,7 @@ export async function migrateApp() {
       await m.up(trx);
       await trx.insertInto('app_migration').values({ name: m.name, applied_at: Date.now() }).execute();
     });
-    console.log(`[db] migração aplicada: ${m.name}`);
+    console.log(`[db] migration applied: ${m.name}`);
   }
 }
 

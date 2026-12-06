@@ -1,182 +1,192 @@
 # Modpack Workbench
 
-Hub de ferramentas para montar modpacks de Minecraft: busca de mods com tags da comunidade por cima (para achar mods que fazem a mesma coisa), e um montador de pack que avisa sobre problemas e mostra os mods do pack em grafo.
+A hub of tools for building Minecraft modpacks: mod search with community tags on top (to find mods that do the same thing), and a pack builder that warns about problems and shows the pack's mods as a graph.
 
-## Rodar
+## Running
 
 ```powershell
 npm install
-copy server\.env.example server\.env   # depois preencha BETTER_AUTH_SECRET (veja o comentário no arquivo)
+copy server\.env.example server\.env   # then fill in BETTER_AUTH_SECRET (see the comment in the file)
 npm run dev
 ```
 
-Abra http://localhost:5178. O `npm run dev` sobe o site (Vite, porta 5178) e a API (porta 8787) juntos; o Vite repassa `/api` para a API. Para subir só um deles: `npm run dev:web` ou `npm run dev:server`.
+Open http://localhost:5178. `npm run dev` starts the site (Vite, port 5178) and the API (port 8787) together; Vite forwards `/api` to the API. To start just one of them: `npm run dev:web` or `npm run dev:server`.
 
-**Onde ficam os dados:** tudo no servidor, em SQLite (`server/data/app.db`, fora do git): contas, packs de cada conta, tags, votos, relações entre mods e o catálogo de mods.
+**Where the data lives:** everything is on the server, in SQLite (`server/data/app.db`, outside git): accounts, each account's packs, tags, votes, relations between mods and the mod catalog.
 
-**Como o catálogo se forma:** não existe lista para importar. Os mods entram no servidor (com os dados do Modrinth, versões e dependências) conforme alguém busca, abre, vota ou coloca num pack. Os que ainda não têm tag aparecem em **Tags → Mods sem tag** para a comunidade classificar.
+**How the catalog is built:** there is no list to import. Mods come into the server (with Modrinth data, versions and dependencies) as someone searches, opens, votes on or adds them to a pack. The ones that have no tag yet show up in **Tags → Untagged mods** for the community to classify.
 
-**Primeira conta = admin.** Se `ADMIN_EMAILS` estiver vazio, a primeira conta criada vira admin. Para começar do zero, apague `server/data/`.
+**First account = admin.** If `ADMIN_EMAILS` is empty, the first account created becomes admin. To start from scratch, delete `server/data/`.
 
-### Login com Google
+### Sign-in with Google
 
-1. Em https://console.cloud.google.com/apis/credentials crie um "ID do cliente OAuth" do tipo **Aplicativo da Web**.
-2. URI de redirecionamento autorizado: `http://localhost:5178/api/auth/callback/google` (em produção, troque pelo seu domínio).
-3. Preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` em `server/.env` e reinicie a API. O botão aparece sozinho na tela de login.
+1. At https://console.cloud.google.com/apis/credentials create an "OAuth client ID" of type **Web application**.
+2. Authorized redirect URI: `http://localhost:5178/api/auth/callback/google` (in production, use your domain).
+3. Fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `server/.env` and restart the API. The button shows up by itself on the sign-in page.
 
-Discord, GitHub e Microsoft já estão ligados do mesmo jeito: basta preencher `<PROVEDOR>_CLIENT_ID` / `_SECRET`. Para outro provedor, adicione o nome em `SUPPORTED_SOCIAL` (`server/src/auth.ts`) e o rótulo em `PROVIDER_LABEL` (`src/pages/Login.tsx`).
+Discord, GitHub and Microsoft are wired the same way: just fill in `<PROVIDER>_CLIENT_ID` / `_SECRET`. For another provider, add its name to `SUPPORTED_SOCIAL` (`server/src/auth.ts`) and its label to `PROVIDER_LABEL` (`src/pages/Login.tsx`).
 
-### Produção
+### Production
 
 ```powershell
 npm run build
 npm start
 ```
 
-A API entrega o site compilado (`dist/`) na mesma porta. Defina `BETTER_AUTH_URL` com a URL pública.
+The API serves the built site (`dist/`) on the same port. Set `BETTER_AUTH_URL` to the public URL.
 
-## O que tem
+## What's there
 
-| Página | Para quê |
+| Page | What for |
 |---|---|
-| **Catálogo** | Busca no Modrinth ou no CurseForge (seletor de fonte; texto, loader, versão do MC, lado) com as tags da comunidade em cada resultado — ou "sem tag". Filtrar por tag ou categoria usa o catálogo do servidor. A ficha de cada mod tem votos de tags, relações com outros mods, compatibilidade, dependências e outros mods com a mesma capacidade. |
-| **Tags** | Taxonomia em árvore (categoria › capacidade › feature, mais características e ecossistemas), fila de mods sem tag, proposta de tags novas e moderação (fila de propostas, mesclar, papéis de usuário, histórico). |
-| **Modpacks** | Ficam na sua conta. Escolha MC + loader e adicione mods pela mesma busca do catálogo. O pack avisa sobre versão incompatível, dependência faltando (com botão para adicionar), mods incompatíveis/redundantes (votos da comunidade) e possível sobreposição quando dois mods têm a mesma capacidade — com botões para votar "são redundantes" ou "são complementares" ali mesmo. Cada mod mostra o **lado** onde roda e dá para filtrar a lista por ele. A visão **Grafo** do pack mostra dependências das versões escolhidas, relações votadas e mods com a mesma capacidade. A visão **Versões** publica versões do pack e mostra o link para o launcher. Exporta **.mrpack**, Markdown ou CSV. |
+| **Catalog** | Searches Modrinth or CurseForge (source picker; text, loader, MC version, side) with the community tags on each result — or "no tag". Filtering by tag or category uses the server catalog. Each mod's details have tag votes, relations with other mods, compatibility, dependencies and other mods with the same capability. |
+| **Tags** | Tree taxonomy (category › capability › feature, plus traits and ecosystems), queue of untagged mods, proposing new tags and moderation (proposal queue, merging, user roles, history). |
+| **Modpacks** | They live in your account. Pick MC + loader and add mods through the same search as the catalog. The pack warns about incompatible versions, missing dependencies (with a button to add them), incompatible/redundant mods (community votes) and possible overlap when two mods have the same capability — with buttons to vote "they are redundant" or "they are complementary" right there. Each mod shows the **side** it runs on, and the list can be filtered by it. The pack's **Graph** view shows the dependencies of the chosen versions, voted relations and mods with the same capability. The **Versions** view publishes pack versions and shows the link for the launcher. Exports **.mrpack**, Markdown or CSV. |
 
-## Lado do mod (cliente / servidor / ambos)
+## Mod side (client / server / both)
 
-Não é tag: é uma propriedade única de cada mod, calculada a partir do que o Modrinth informa (`client_side` e `server_side`: obrigatório, opcional ou não suporta).
+It's not a tag: it's a single property of each mod, computed from what Modrinth states (`client_side` and `server_side`: required, optional or unsupported).
 
-- **Cliente**: não vai no servidor (ex.: Sodium, Iris).
-- **Servidor**: os jogadores não precisam instalar (ex.: Lithostitched).
-- **Ambos**: roda nos dois; a ficha diz se é obrigatório ou opcional em cada lado.
+- **Client**: doesn't go on the server (e.g. Sodium, Iris).
+- **Server**: players don't need to install it (e.g. Lithostitched).
+- **Both**: runs on both; the details say whether it is required or optional on each side.
 
-No Workbench Sync, o cliente instala todos os mods do pack, inclusive os de servidor (no single player o jogo roda um servidor interno); só o servidor dedicado deixa de fora os mods de cliente.
+In Workbench Sync, the client installs every mod of the pack, including server ones (in single player the game runs an internal server); only the dedicated server leaves the client mods out.
 
 ## CurseForge
 
-- Precisa de uma chave da API (crie em https://console.curseforge.com e coloque em `CURSEFORGE_API_KEY` no `server/.env`). Sem ela, o seletor de fonte deixa o CurseForge desligado e tudo funciona só com o Modrinth.
-- **A busca por texto fica desligada por padrão** (enquanto não sai a chave de API para terceiros). Com o CurseForge selecionado, o campo de busca recebe o **Project ID** do mod (o número que aparece na lateral da página do mod, em "About Project") ou um link com ele (`…/projects/245755`). Links com o nome do mod (`…/mc-mods/waystones`) não servem, porque não têm o ID. Para ligar a busca: `CURSEFORGE_SEARCH=1` no `server/.env`. O filtro por tag continua funcionando, pelo catálogo do servidor.
-- **Nada que vem da API fica salvo** (os [termos da API](https://support.curseforge.com/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions) proíbem salvar ou guardar em cache). Como no packwiz, o banco guarda só IDs: a linha do mod (para votos e relações) e, nas versões publicadas, nome, nome do arquivo e sha1. Nome, ícone, versões e dependências vêm da API na hora, com um cache de 10 minutos só na memória do servidor. O link de download e o tamanho de cada arquivo são pedidos à API toda vez que o Workbench Sync busca o manifesto (o manifesto falha com 502 se o CurseForge estiver fora do ar).
-- A chave fica só no servidor: o site e o Workbench Sync nunca a recebem. Quem hospedar outra cópia do site precisa da própria chave.
-- Os mods do CurseForge entram no catálogo como `cf-<id>` (o mesmo mod no Modrinth continua sendo outra entrada). Dependências, versões e a checagem do pack funcionam igual; o lado do mod só é conhecido quando o autor marca os arquivos com "Client"/"Server".
-- O CurseForge só informa sha1 (não sha512): o manifesto passa a usar o formato 2 quando o pack tem esses arquivos. Packs só com mods do Modrinth continuam no formato 1.
-- Quando o autor não permite download por outros apps, o manifesto traz a página do arquivo no lugar do link. O Workbench Sync mostra uma tela com **Abrir página** para cada um; o jogador baixa pelo navegador e o mod pega o arquivo da pasta Downloads (confere o hash, mesmo que o navegador tenha renomeado), ou o jogador escolhe o arquivo à mão.
-- O .mrpack exportado deixa os mods do CurseForge de fora (o formato só aceita links do Modrinth e de alguns sites).
+- Needs an API key (create one at https://console.curseforge.com and put it in `CURSEFORGE_API_KEY` in `server/.env`). Without it, the source picker keeps CurseForge off and everything works with Modrinth only.
+- **Text search is off by default** (until the third-party API key comes out). With CurseForge selected, the search field takes the mod's **Project ID** (the number shown on the side of the mod page, under "About Project") or a link that contains it (`…/projects/245755`). Links with the mod name (`…/mc-mods/waystones`) don't work, because they have no ID. To turn search on: `CURSEFORGE_SEARCH=1` in `server/.env`. Filtering by tag keeps working, through the server catalog.
+- **Nothing that comes from the API is stored** (the [API terms](https://support.curseforge.com/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions) forbid storing or caching it). Like packwiz, the database keeps only IDs: the mod row (for votes and relations) and, in published versions, name, file name and sha1. Name, icon, versions and dependencies come from the API on demand, with a 10-minute cache in the server's memory only. The download link and size of each file are requested from the API every time Workbench Sync fetches the manifest (the manifest fails with 502 if CurseForge is down).
+- The key stays on the server: the site and Workbench Sync never receive it. Anyone hosting another copy of the site needs their own key.
+- CurseForge mods enter the catalog as `cf-<id>` (the same mod on Modrinth stays a separate entry). Dependencies, versions and the pack check work the same; the mod side is only known when the author marks the files with "Client"/"Server".
+- CurseForge only gives sha1 (not sha512): the manifest switches to format 2 when the pack has those files. Packs with Modrinth mods only stay on format 1.
+- When the author doesn't allow downloads by other apps, the manifest carries the file page instead of the link. Workbench Sync shows a screen with **Open page** for each one; the player downloads it in the browser and the mod picks the file up from the Downloads folder (it checks the hash, even if the browser renamed it), or the player chooses the file by hand.
+- The exported .mrpack leaves CurseForge mods out (the format only accepts links from Modrinth and a few other sites).
 
-## Camadas de tradução (Roxy, Sinytra Connector…)
+## Translation layers (Roxy, Sinytra Connector…)
 
-Alguns mods fazem mods de outro loader, ou de outra versão do MC, rodarem no pack. O montador entende dois casos:
+Some mods make mods from another loader, or another MC version, run in the pack. The builder understands two cases:
 
-- **Versão exata exigida** (vem do Modrinth, sem cadastro): quando um mod do pack exige uma versão específica de outro mod, essa versão vale mesmo sendo de outro loader/MC. Ex.: o **Roxy** (NeoForge 1.21.1) exige a voxy 0.2.16-beta para **Fabric 1.21.11** — ela entra no pack com o selo "via Roxy".
-- **Ponte de loader** (lista em `shared/bridges.ts`): com o **Sinytra Connector** num pack NeoForge/Forge, mods Fabric do mesmo MC passam a valer ("via Sinytra Connector") e a busca do pack mostra NeoForge + Fabric. Sem o Connector, um mod só de Fabric gera um erro com o botão "Adicionar Sinytra Connector".
-- Dependências de mods traduzidos contam pela presença do mod (sem exigir a versão exata), e o Fabric API é atendido pelo **Forgified Fabric API**.
-- Para camadas que o site não conhece, o seletor de versão de cada mod tem o grupo "Outros loaders / MC": dá para fixar qualquer versão à mão (vira um aviso, não erro).
+- **Exact required version** (comes from Modrinth, nothing to register): when a mod of the pack requires a specific version of another mod, that version is valid even if it is for another loader/MC. E.g. **Roxy** (NeoForge 1.21.1) requires voxy 0.2.16-beta for **Fabric 1.21.11** — it goes into the pack with the "via Roxy" badge.
+- **Loader bridge** (list in `shared/bridges.ts`): with **Sinytra Connector** in a NeoForge/Forge pack, Fabric mods for the same MC become valid ("via Sinytra Connector") and the pack's search shows NeoForge + Fabric. Without Connector, a Fabric-only mod raises an error with an "Add Sinytra Connector" button.
+- Dependencies of translated mods count by the mod's presence (without requiring the exact version), and Fabric API is fulfilled by **Forgified Fabric API**.
+- For layers the site doesn't know, each mod's version picker has an "Other loaders / MC" group: any version can be pinned by hand (it becomes a warning, not an error).
 
-## Versões do pack e atualização no launcher
+## Pack versions and updating in the launcher
 
-- O pack que você edita é um **rascunho**. **Publicar versão** congela um retrato dele: os mods, a versão exata de cada um (com hash), o Minecraft e o loader. Versões publicadas não mudam; a lista do que mudou é calculada comparando com a anterior.
-- Cada versão vai para um **canal**: **Teste** (você e testadores recebem toda versão nova) ou **Estável** (jogadores). Uma versão de teste pode ser marcada como estável depois.
-- Cada pack tem um **link secreto** (só o dono gera outro e revoga o antigo): `/api/m/<código>/<stable|test|id-da-versão>/manifest.json`. É o manifesto lido pelo **Workbench Sync** (formato em `shared/syncManifest.ts`). Os `.jar` do Modrinth e do CurseForge não passam pelo site: cada mod aponta para o arquivo na plataforma. Só os [mods próprios](#mods-próprios) enviados ao site são servidos por ele.
-- A aba Versões oferece três jeitos de levar cada canal para o launcher:
-  - **Prism** (`/api/m/<código>/<canal>/prism.zip`): instância pronta para importar no Prism Launcher ou MultiMC, com o Workbench Sync rodando antes de o jogo abrir (veja abaixo).
-  - **Instância que já existe**: baixar `workbench-sync.jar` para a pasta `minecraft` da instância e colar o comando de pré-lançamento (já com o link) em Editar instância → Configurações → Comandos personalizados.
-  - **Kit do mod** (`/api/m/<código>/<canal>/kit.zip`), para launchers sem comando de pré-lançamento: o `.jar` em `mods/` e `config/workbench_sync.json` com o link. Basta extrair na pasta da instância.
-- A **versão do loader** é escolhida numa lista com busca, vinda das fontes oficiais (maven do NeoForge e do Forge, meta do Fabric e do Quilt). Pack novo, troca de MC ou de loader: o site escolhe sozinho a estável mais nova (no Forge, a "recommended").
-- Publicar exige uma versão com arquivo para cada mod (e o link de cada mod próprio entregue por link). Problemas da verificação só geram aviso.
+- The pack you edit is a **draft**. **Publish version** freezes a snapshot of it: the mods, the exact version of each one (with hash), Minecraft and the loader. Published versions don't change; the list of what changed is computed by comparing with the previous one.
+- Each version goes to a **channel**: **Testing** (you and testers get every new version) or **Stable** (players). A testing version can be marked as stable later.
+- Each pack has a **secret link** (only the owner generates another one and revokes the old one): `/api/m/<code>/<stable|test|version-id>/manifest.json`. It is the manifest read by **Workbench Sync** (format in `shared/syncManifest.ts`). Modrinth and CurseForge `.jar` files don't go through the site: each mod points to the file on the platform. Only [custom mods](#custom-mods) sent to the site are served by it.
+- The Versions tab offers three ways to take each channel to the launcher:
+  - **Prism** (`/api/m/<code>/<channel>/prism.zip`): a ready instance to import into Prism Launcher or MultiMC, with Workbench Sync running before the game opens (see below).
+  - **Existing instance**: download `workbench-sync.jar` into the instance's `minecraft` folder and paste the pre-launch command (already with the link) in Edit instance → Settings → Custom commands.
+  - **Mod kit** (`/api/m/<code>/<channel>/kit.zip`), for launchers without a pre-launch command: the `.jar` in `mods/` and `config/workbench_sync.json` with the link. Just extract it into the instance folder.
+- The **loader version** is picked from a searchable list, from the official sources (NeoForge and Forge maven, Fabric and Quilt meta). New pack, MC change or loader change: the site picks the newest stable one by itself (on Forge, the "recommended" one).
+- Publishing requires a version with a file for each mod (and the link of each custom mod delivered by link). Problems from the check only raise warnings.
 
 ## Workbench Sync
 
-Programa Java (projeto à parte, em `../../modpack-workbench`) que deixa a instância igual a uma versão publicada do pack. O mesmo `.jar` roda de dois jeitos: no pré-lançamento do Prism/MultiMC, antes de o jogo abrir, ou como mod do NeoForge em qualquer launcher.
+A Java program (separate project, in `../../modpack-workbench`) that keeps the instance matching a published version of the pack. The same `.jar` runs in two ways: in Prism/MultiMC's pre-launch, before the game opens, or as a NeoForge mod in any launcher.
 
-### No Prism (antes de o jogo abrir)
+### In Prism (before the game opens)
 
-- A instância do zip já vem com o comando de pré-lançamento: `"$INST_JAVA" -jar "$INST_MC_DIR/workbench-sync.jar" prelaunch "$INST_MC_DIR" "$INST_DIR"` (o link, quando vai no comando, é o último argumento). O Prism sempre tem um Java, então não precisa instalar nada.
-- Se a instância estiver diferente da versão do canal, abre a janela com as notas e as mudanças. **Atualizar agora** baixa, confere o sha512 e troca os arquivos ali mesmo; o jogo abre logo depois, já com o pack novo. Não precisa fechar e abrir de novo.
-- Funciona com qualquer loader (lê versão do Minecraft e do loader no `mmc-pack.json` da instância e avisa se estiverem diferentes do pack). O log fica em `minecraft/.workbench_sync/updater.log`.
-- Se o comando falhar (Java quebrado, por exemplo), o Prism não abre o jogo e mostra o erro no console da instância.
+- The zip's instance already comes with the pre-launch command: `"$INST_JAVA" -jar "$INST_MC_DIR/workbench-sync.jar" prelaunch "$INST_MC_DIR" "$INST_DIR"` (the link, when it goes in the command, is the last argument). Prism always has a Java, so there is nothing to install.
+- If the instance differs from the channel's version, the window opens with the notes and the changes. **Update now** downloads, checks the sha512 and swaps the files right there; the game opens right after, already with the new pack. No need to close and reopen.
+- Works with any loader (reads the Minecraft and loader version from the instance's `mmc-pack.json` and warns if they differ from the pack). The log is in `minecraft/.workbench_sync/updater.log`.
+- If the command fails (broken Java, for example), Prism doesn't open the game and shows the error in the instance console.
 
-### Memória e argumentos Java
+### Memory and Java arguments
 
-- No cartão **Instância recomendada** (aba Versões) o dono do pack define memória recomendada, memória mínima e argumentos Java. Vão com a próxima versão publicada, no manifesto.
-- O zip do Prism já nasce com esses valores (memória e argumentos próprios da instância).
-- Nas atualizações o Workbench Sync **só avisa**, nunca altera a instância (o Prism guarda o `instance.cfg` na memória e regrava o arquivo ao abrir o jogo). Ele guarda a última recomendação vista em `.workbench_sync/instance.json` e avisa quando:
-  - a instância usa menos que a mínima (sempre);
-  - a recomendação mudou e a instância ainda estava com a recomendação anterior (quem escolheu outro valor não é incomodado);
-  - na primeira vez, se a instância usa menos que a recomendada.
-- O mesmo vale para os argumentos Java. Instância sem memória própria usa a configuração global do Prism, e é essa que entra na conta.
+- In the **Recommended instance** card (Versions tab) the pack owner sets recommended memory, minimum memory and Java arguments. They go with the next published version, in the manifest.
+- The Prism zip already starts with these values (the instance's own memory and arguments).
+- On updates Workbench Sync **only warns**, it never changes the instance (Prism keeps `instance.cfg` in memory and rewrites the file when the game opens). It keeps the last recommendation seen in `.workbench_sync/instance.json` and warns when:
+  - the instance uses less than the minimum (always);
+  - the recommendation changed and the instance still had the previous recommendation (whoever chose another value isn't bothered);
+  - the first time, if the instance uses less than the recommended amount.
+- The same goes for the Java arguments. An instance without its own memory setting uses Prism's global settings, and that is what counts.
 
-### Como mod (outros launchers)
+### As a mod (other launchers)
 
-- Ao abrir o jogo, baixa o manifesto. Se a instância estiver diferente, abre uma janela (processo Java à parte) com as notas das versões novas e a lista de mudanças: **Atualizar agora** ou **Jogar assim mesmo**.
-- Atualizar baixa os arquivos e confere o sha512 com o jogo ainda aberto; depois o jogo fecha, os arquivos são trocados e é só abrir de novo.
-- Sem configuração, pede o link numa janela (aceita o link do manifesto ou do kit). Para trocar de canal, edite ou apague `config/workbench_sync.json`.
-- Só mexe nos arquivos que ele mesmo instalou (registrados em `.workbench_sync/state.json`); arquivos que saem do pack vão para `.workbench_sync/cache` (até 1 GB) e voltam de lá se o pack os usar de novo.
-- O cliente instala todos os mods do pack (os de servidor rodam no servidor interno do single player). No servidor dedicado, só confere e avisa no log o que falta ou está diferente, sem contar os mods de cliente.
-- Sem internet, o jogo segue com os arquivos que já tem.
+- When the game opens, it downloads the manifest. If the instance differs, it opens a window (a separate Java process) with the notes of the new versions and the list of changes: **Update now** or **Play as is**.
+- Updating downloads the files and checks the sha512 with the game still open; then the game closes, the files are swapped and you just open it again.
+- With no configuration, it asks for the link in a window (it accepts the manifest link or the kit link). To switch channels, edit or delete `config/workbench_sync.json`.
+- It only touches the files it installed itself (recorded in `.workbench_sync/state.json`); files that leave the pack go to `.workbench_sync/cache` (up to 1 GB) and come back from there if the pack uses them again.
+- The client installs every mod of the pack (server ones run on the single-player internal server). On a dedicated server, it only checks and logs what is missing or different, not counting client mods.
+- Without internet, the game goes on with the files it already has.
 
-Para o site servir o zip do Prism, o `.jar` e o kit, gere o `.jar` (`gradlew build` no projeto do mod) e copie para `server/data/workbench-sync.jar` (ou aponte `SYNC_JAR` para ele).
+For the site to serve the Prism zip, the `.jar` and the kit, build the `.jar` (`gradlew build` in the mod project) and copy it to `server/data/workbench-sync.jar` (or point `SYNC_JAR` to it).
 
-### Modo desenvolvedor (montar o pack pela instância)
+### Developer mode (building the pack from the instance)
 
-- Na aba Versões do pack, o modo desenvolvedor gera uma chave (uma por editor; gerar outra desliga a anterior) e entrega a **instância de desenvolvedor do Prism** (`<pack> (dev)`, com memória e argumentos do rascunho) ou o **kit** para outros launchers. Os dois levam o Workbench Sync, o link do canal Teste e `.workbench_sync/dev.json` com a chave, fora de `config/` de propósito. Não passe nenhum deles para os jogadores.
-- Na instância com esse kit, o jogo confere ao abrir se a pasta `mods` mudou desde a versão instalada (mod novo, tirado ou trocado). Se mudou, o atualizador calcula os hashes de cada `.jar` (guardados em `.workbench_sync/hashes.json`) e manda a lista para `POST /api/dev/push`. O servidor identifica cada um no Modrinth (sha512) e no CurseForge (impressão digital murmur2) e mostra o que mudaria no rascunho: **Enviar para o rascunho** ou **Agora não**. O jogo segue abrindo nos dois casos.
-- Enviar leva para o rascunho o que mudou na instância: mods, versões fixadas, mods próprios, configs, Minecraft e versão do loader. Com mais de um editor, as mudanças dos outros que esta instância não mexeu continuam no rascunho (veja [Vários editores](#vários-editores)). A versão continua sendo publicada pelo site.
-- Se as duas plataformas conhecem o `.jar`, vale a que o rascunho já usa (senão, o Modrinth). Um `.jar` que nenhuma plataforma conhece entra como [mod próprio](#mods-próprios).
-- Depois de publicar, a instância de quem enviou adota a versão sem baixar nada. Se um `.jar` do pack estiver com outro nome na instância, ele é renomeado em vez de baixado de novo, para o mod não ficar duplicado.
-- Depois de "Agora não" ou de um envio, ele só pergunta de novo quando os mods ou os configs mudarem (fica em `.workbench_sync/dev-state.json`). Também funciona num pack ainda sem versão publicada, para começar o pack pela instância.
+- In the pack's Versions tab, developer mode generates a key (one per editor; generating another one turns the previous one off) and hands out the **Prism developer instance** (`<pack> (dev)`, with the draft's memory and arguments) or the **kit** for other launchers. Both carry Workbench Sync, the Testing channel link and `.workbench_sync/dev.json` with the key, outside `config/` on purpose. Don't give either of them to players.
+- In the instance with that kit, the game checks on startup whether the `mods` folder changed since the installed version (new, removed or swapped mod). If it did, the updater computes the hashes of each `.jar` (kept in `.workbench_sync/hashes.json`) and sends the list to `POST /api/dev/push`. The server identifies each one on Modrinth (sha512) and on CurseForge (murmur2 fingerprint) and shows what would change in the draft: **Send to the draft** or **Not now**. The game keeps opening either way.
+- Sending takes what changed in the instance to the draft: mods, pinned versions, custom mods, configs, Minecraft and loader version. With more than one editor, the others' changes that this instance didn't touch stay in the draft (see [Several editors](#several-editors)). The version is still published from the site.
+- If both platforms know the `.jar`, the one the draft already uses wins (otherwise, Modrinth). A `.jar` no platform knows comes in as a [custom mod](#custom-mods).
+- After publishing, the sender's instance adopts the version without downloading anything. If a pack `.jar` has another name in the instance, it is renamed instead of downloaded again, so the mod doesn't end up duplicated.
+- After "Not now" or a push, it only asks again when the mods or the configs change (kept in `.workbench_sync/dev-state.json`). It also works on a pack with no published version yet, to start the pack from the instance.
 
-### Configs no pack
+### Configs in the pack
 
-- A instância de desenvolvimento manda também as pastas `config`, `defaultconfigs` e `kubejs` (até 8 MB por arquivo, 3000 arquivos e 100 MB no total). Ficam sempre de fora: `config/workbench_sync.json`, backups e temporários (`.bak`, `.old`, `.tmp`, `.log`, `.lock`) e as pastas que o KubeJS gera (`kubejs/exported`, `kubejs/probe`).
-- Na aba Versões, o cartão **Configs** mostra os arquivos do rascunho. Dá para abrir cada um e tirar um arquivo ou uma pasta do pack: ele entra na lista de ignorados, e a instância não manda mais.
-- O servidor guarda cada arquivo pelo sha512 em `server/data/blobs` (ou `BLOB_DIR`). O mesmo conteúdo em várias versões ocupa espaço uma vez. Antes de gravar o rascunho, a instância manda só os arquivos que o servidor ainda não tem (`POST /api/dev/blobs`). O launcher baixa por `/api/m/<código>/file/<sha512>`, que só entrega arquivos de versões daquele pack.
-- O manifesto com configs usa o formato 3. O Workbench Sync de antes desta mudança não lê esse formato e pede para baixar o kit de novo.
-- Na instância do jogador, um config só é trocado quando o pack mudou aquele arquivo desde a versão instalada. Se o jogador tinha mexido nele, a cópia dele vai para `.workbench_sync/replaced`. Config que o pack não mudou fica como está, mesmo editado (pelo jogador ou pelo próprio mod ao abrir o jogo). Config que sai do pack continua no disco.
-- No servidor dedicado, o log separa os mods diferentes do pack (aviso) dos configs diferentes (só informação, porque o servidor pode ter os seus).
+- The developer instance also sends the `config`, `defaultconfigs` and `kubejs` folders (up to 8 MB per file, 3000 files and 100 MB in total). Always left out: `config/workbench_sync.json`, backups and temporary files (`.bak`, `.old`, `.tmp`, `.log`, `.lock`) and the folders KubeJS generates (`kubejs/exported`, `kubejs/probe`).
+- In the Versions tab, the **Configs** card shows the draft's files. Each one can be opened, and a file or folder can be taken out of the pack: it goes into the ignore list, and the instance stops sending it.
+- The server stores each file by sha512 in `server/data/blobs` (or `BLOB_DIR`). The same content in several versions takes space once. Before saving the draft, the instance sends only the files the server doesn't have yet (`POST /api/dev/blobs`). The launcher downloads through `/api/m/<code>/file/<sha512>`, which only serves files from versions of that pack.
+- The manifest with configs uses format 3. A Workbench Sync from before this change can't read that format and asks to download the kit again.
+- In the player's instance, a config is only swapped when the pack changed that file since the installed version. If the player had changed it, their copy goes to `.workbench_sync/replaced`. A config the pack didn't change stays as it is, even if edited (by the player or by the mod itself when the game opens). A config that leaves the pack stays on disk.
+- On the dedicated server, the log separates mods that differ from the pack (warning) from configs that differ (info only, because the server may have its own).
 
-### Mods próprios
+### Custom mods
 
-`.jar` que não estão no Modrinth nem no CurseForge: o mod do próprio dev, um build local, um fork. Entram de dois jeitos: pela instância de desenvolvedor (todo `.jar` não identificado) ou pelo botão **Enviar .jar** do cartão **Mods próprios** na lista do pack (até 50 MB por arquivo, 300 por pack).
+`.jar` files that are on neither Modrinth nor CurseForge: the dev's own mod, a local build, a fork. They come in two ways: through the developer instance (every unidentified `.jar`) or with the **Upload .jar** button on the **Custom mods** card in the pack list (up to 50 MB per file, 300 per pack).
 
-- O site lê o ID, o nome e a versão de dentro do `.jar` (`neoforge.mods.toml`, `mods.toml`, `fabric.mod.json` ou `quilt.mod.json`). Um `.jar` novo com o mesmo ID de mod (ou o mesmo nome sem a versão) substitui o anterior, então mandar a 0.4 no lugar da 0.3 é só enviar de novo.
-- Cada mod próprio escolhe como chega ao jogador:
-  - **Enviar ao site** (padrão): o `.jar` fica guardado pelo sha512 no servidor e o Workbench Sync baixa por `/api/m/<código>/file/<sha512>`.
-  - **Link externo**: um link `https://` (uma release no GitHub, por exemplo). O Workbench Sync baixa de lá e confere o sha512 do arquivo do pack; se o arquivo do link for outro, não instala. Trocar o `.jar` de um mod com link volta a entrega para o site, porque o link aponta para o arquivo antigo.
-  - **O jogador coloca**: o site não distribui. O Workbench Sync procura o arquivo (pelo hash) na pasta Downloads; se não achar, a janela pede para o jogador colocar o `.jar` à mão.
-- Também dá para escolher o lado (cliente, servidor ou ambos) e baixar o `.jar` de volta.
-- O manifesto com um mod "o jogador coloca" usa o formato 4 (o Workbench Sync de antes desta mudança pede para baixar o kit de novo).
-- Os mods próprios ainda não entram no `.mrpack` exportado.
+- The site reads the ID, name and version from inside the `.jar` (`neoforge.mods.toml`, `mods.toml`, `fabric.mod.json` or `quilt.mod.json`). A new `.jar` with the same mod ID (or the same name without the version) replaces the previous one, so shipping 0.4 instead of 0.3 is just uploading again.
+- Each custom mod chooses how it reaches players:
+  - **Through the server** (default): the `.jar` is stored by sha512 on the server and Workbench Sync downloads it from `/api/m/<code>/file/<sha512>`.
+  - **External link**: an `https://` link (a GitHub release, for example). Workbench Sync downloads from there and checks the sha512 of the pack's file; if the file behind the link is a different one, it doesn't install it. Replacing the `.jar` of a mod with a link switches delivery back to the server, because the link points to the old file.
+  - **Players place it**: the site doesn't distribute it. Workbench Sync looks for the file (by hash) in the Downloads folder; if it isn't there, the window asks the player to place the `.jar` by hand.
+- The side (client, server or both) can be chosen too, and the `.jar` can be downloaded back.
+- A manifest with a "players place it" mod uses format 4 (a Workbench Sync from before this change asks to download the kit again).
+- Custom mods don't go into the exported `.mrpack` yet.
 
-## Vários editores
+## Several editors
 
-- O dono gera um **link de convite** no cartão **Editores** (aba Versões). Quem abre o link logado entra como editor. Dá para gerar outro link (o anterior para de funcionar) ou desligar os convites.
-- Editores fazem tudo no rascunho: mods, mods próprios, configs, instância recomendada. Também usam a própria instância de desenvolvedor e publicam versões, inclusive no canal Estável. Só o dono apaga o pack, troca o link secreto e cuida dos editores. O dono tira editores, e o editor pode sair sozinho; quem sai perde a chave do modo desenvolvedor na hora.
-- O cartão **Atividade** mostra quem fez o quê: edições do rascunho (juntadas por 10 minutos), envios pela instância, mods próprios, versões publicadas, entradas e saídas.
-- **Juntar mudanças:** o servidor guarda, para cada editor, o retrato do que a instância dele tinha da última vez (ou a versão publicada que ela instalou). Ao enviar, cada mod, mod próprio e config é comparado em três pontas (esse retrato, o rascunho e a instância):
-  - mudou só na instância: vale a instância;
-  - mudou só no rascunho (outro editor mexeu): fica o rascunho;
-  - mudou nos dois, de jeitos diferentes: é **conflito**. A janela do jogo lista cada um com "manter a do rascunho"; sem marcar, vale a instância de quem está enviando.
-- A janela também avisa quando outros editores mexeram no rascunho desde a última vez e quando já existe versão publicada mais nova que a da instância.
+- The owner generates an **invitation link** in the **Editors** card (Versions tab). Whoever opens the link while signed in joins as an editor. Another link can be generated (the previous one stops working), or invitations can be turned off.
+- Editors do everything in the draft: mods, custom mods, configs, recommended instance. They also use their own developer instance and publish versions, including on the Stable channel. Only the owner deletes the pack, changes the secret link and manages editors. The owner removes editors, and an editor can leave on their own; whoever leaves loses their developer-mode key right away.
+- The **Activity** card shows who did what: draft edits (grouped by 10 minutes), pushes from the instance, custom mods, published versions, people joining and leaving.
+- **Merging changes:** for each editor, the server keeps a snapshot of what their instance had last time (or the published version it installed). On sending, each mod, custom mod and config is compared three ways (that snapshot, the draft and the instance):
+  - changed only in the instance: the instance wins;
+  - changed only in the draft (another editor changed it): the draft stays;
+  - changed in both, in different ways: it's a **conflict**. The game window lists each one with "keep the draft's"; unticked, the sender's instance wins.
+- The window also warns when other editors changed the draft since last time and when there is already a published version newer than the instance's.
 
-## Como funcionam as tags
+## How tags work
 
-- Cada voto é **concordo / discordo** em "este mod tem esta tag". A tag vale para o mod quando tem pelo menos 1 voto e 60% de concordância; a força exibida usa o limite inferior de Wilson, então muitos votos pesam mais que poucos.
-- Tags do tipo **capacidade** (◆) entram na detecção de redundância: dois mods do pack com a mesma capacidade geram um aviso até alguém votar se eles são redundantes ou complementares.
-- **Relações entre pares** (redundantes, complementares, incompatíveis, precisam de patch) também são votadas, com observação e link de fonte opcionais.
-- Qualquer usuário propõe tags; moderadores aprovam, editam, marcam como obsoletas ou mesclam.
+- Each vote is **agree / disagree** on "this mod has this tag". The tag counts for the mod when it has at least 1 vote and 60% agreement; the strength shown uses the Wilson lower bound, so many votes weigh more than a few.
+- **Capability** tags (◆) feed redundancy detection: two mods of the pack with the same capability raise a warning until someone votes whether they are redundant or complementary.
+- **Relations between pairs** (redundant, complementary, incompatible, needs a patch) are voted on too, with an optional note and source link.
+- Any user proposes tags; moderators approve, edit, deprecate or merge them.
+
+## Translations
+
+The interface is in English, and the site is ready for other languages (i18next + react-i18next). The texts live in `src/i18n/locales/<language>/`, one JSON file per area of the site, merged in that folder's `index.ts`. English is the source language: the keys are typed from it, and a key missing in another language falls back to English. To add a language:
+
+1. Copy `src/i18n/locales/en/` to `src/i18n/locales/<code>/` (e.g. `pt-BR`) and translate the values. Keep the keys, the `{{placeholders}}`, the tags inside the texts (`<b>`, `<link>`, `<code>`) and the `_one` / `_other` plural suffixes (languages with more plural forms add `_few`, `_many`…).
+2. Add the language to `LANGUAGES` in `src/i18n/index.ts`.
+
+The language picker shows up by itself in the account menu once there is more than one language. The choice is saved in the browser; on the first visit, the browser's language is used. The server's error messages and the Workbench Sync window are in English only.
 
 ## Stack
 
-- Site: Vite + React + TypeScript, Cytoscape (com dagre) e JSZip.
-- API: Hono em Node, Better Auth (e-mail/senha + OAuth), Kysely + better-sqlite3. Só a API fala com o Modrinth (com cache: projetos por 24 h, versões por 6 h).
+- Site: Vite + React + TypeScript, Mantine, i18next, Cytoscape (with dagre) and JSZip.
+- API: Hono on Node, Better Auth (e-mail/password + OAuth), Kysely + better-sqlite3. Only the API talks to Modrinth (with a cache: projects for 24 h, versions for 6 h).
 
-## Estrutura
+## Layout
 
-- `src/lib/`: cache de mods (`mods.ts`), packs da conta (`packs.ts`), cache da comunidade (`community.ts`), checagem do pack (`packCheck.ts`), versões, exportação, login (`auth.ts`)
-- `src/lib/featureKb.ts`: sugestões de tag para mods conhecidos
-- `src/components/ModBrowser.tsx`: a busca com tags (usada no Catálogo e no "Adicionar mods" do pack); `ModDrawer.tsx`: a ficha do mod
-- `src/pages/`: uma página por seção
-- `shared/`: tipos usados pelo site e pela API (`mods.ts`, `community.ts`)
-- `server/src/`: API (`routes.ts`), catálogo de mods e busca (`mods.ts`), cliente do Modrinth (`modrinth.ts`), autenticação (`auth.ts`), banco e migrações (`db.ts`), taxonomia inicial (`seed.ts`)
-- `ROADMAP.md`: próximos passos (também aparece na página Roadmap)
+- `src/lib/`: mod cache (`mods.ts`), the account's packs (`packs.ts`), community cache (`community.ts`), pack check (`packCheck.ts`), versions, export, sign-in (`auth.ts`)
+- `src/lib/featureKb.ts`: tag suggestions for well-known mods
+- `src/i18n/`: translations (see [Translations](#translations))
+- `src/components/ModBrowser.tsx`: the search with tags (used in the Catalog and in the pack's "Add mods"); `ModDrawer.tsx`: the mod details
+- `src/pages/`: one page per section
+- `shared/`: types and rules used by the site and the API (`mods.ts`, `community.ts`, …)
+- `server/src/`: API (`routes.ts`), mod catalog and search (`mods.ts`), Modrinth client (`modrinth.ts`), authentication (`auth.ts`), database and migrations (`db.ts`), initial taxonomy (`seed.ts`)
+- `ROADMAP.md`: next steps (also shown on the Roadmap page)

@@ -1,83 +1,88 @@
 # Roadmap
 
-## v0.1 — MVP (feito)
-- [x] Catálogo de mods: loader, versões do MC, link, notas, fonte (Modrinth / CurseForge / manual)
-- [x] Triagem rápida de mods sem tag
-- [x] Importação pela API do Modrinth: descrição, categorias, versões, dependências (exige / opcional / incompatível / embutido)
-- [x] Importação de favoritos do navegador (HTML exportado) e listas de links, com filtro por pasta
-- [x] Links do CurseForge: vínculo automático com o Modrinth pelo slug (marcado para revisão)
-- [x] Relações manuais: "exige", "opcional", "conflita com"
-- [x] Grafo de dependências dentro do pack (versões escolhidas, conflitos, sobreposição)
-- [x] Lado do mod (cliente / servidor / ambos) vindo do Modrinth, com filtro no catálogo e no pack
-- [x] Montador de modpack: avisos de mods redundantes, dependência faltando, conflito e versão incompatível, com correção em 1 clique
-- [x] Fixar versão específica de um mod no pack
-- [x] Exportar pack: .mrpack (Modrinth/Prism/ATLauncher), Markdown, CSV
-- [x] Backup/restauração em JSON
+## v0.1 — MVP (done)
+- [x] Mod catalog: loader, MC versions, link, notes, source (Modrinth / CurseForge / manual)
+- [x] Quick triage of untagged mods
+- [x] Import through the Modrinth API: description, categories, versions, dependencies (requires / optional / incompatible / embedded)
+- [x] Import of browser bookmarks (exported HTML) and link lists, with a folder filter
+- [x] CurseForge links: automatic match with Modrinth by slug (flagged for review)
+- [x] Manual relations: "requires", "optional", "conflicts with"
+- [x] Dependency graph inside the pack (chosen versions, conflicts, overlap)
+- [x] Mod side (client / server / both) from Modrinth, with a filter in the catalog and in the pack
+- [x] Modpack builder: warnings for redundant mods, missing dependencies, conflicts and incompatible versions, with 1-click fixes
+- [x] Pin a specific version of a mod in the pack
+- [x] Export the pack: .mrpack (Modrinth/Prism/ATLauncher), Markdown, CSV
+- [x] JSON backup/restore
 
-## v0.2 — Contas e tags da comunidade (feito)
-- [x] Servidor próprio (Hono + SQLite) com contas: e-mail/senha e Google; Discord/GitHub/Microsoft só com configuração
-- [x] Papéis usuário / moderador / admin, limite de escrita e histórico de ações
-- [x] Taxonomia em árvore (categoria › capacidade › feature, características, ecossistemas)
-- [x] Votos concordo/discordo de tags por mod, com força pelo limite de Wilson
-- [x] Propor tags; moderação: aprovar, editar, obsoletar, mesclar
-- [x] Relações votadas entre pares de mods (redundantes, complementares, incompatíveis, precisam de patch) com fonte
-- [x] Aviso de possível sobreposição por capacidade, com voto direto do montador
-- [x] Migração das features antigas para votos
-- [x] Catálogo no servidor: a página Catálogo vira a busca no Modrinth com as tags por cima; os mods entram no servidor conforme o uso
-- [x] Packs salvos na conta (sai o armazenamento no navegador, a importação de favoritos, o backup local e as notas)
+## v0.2 — Accounts and community tags (done)
+- [x] Own server (Hono + SQLite) with accounts: e-mail/password and Google; Discord/GitHub/Microsoft with configuration only
+- [x] User / moderator / admin roles, write limit and action history
+- [x] Tree taxonomy (category › capability › feature, traits, ecosystems)
+- [x] Agree/disagree votes on tags per mod, with strength from the Wilson bound
+- [x] Proposing tags; moderation: approve, edit, deprecate, merge
+- [x] Voted relations between pairs of mods (redundant, complementary, incompatible, needs a patch) with a source
+- [x] Possible overlap warning by capability, with voting straight from the builder
+- [x] Migration of the old features to votes
+- [x] Catalog on the server: the Catalog page becomes the Modrinth search with tags on top; mods enter the server as they are used
+- [x] Packs saved in the account (browser storage, bookmark import, local backup and notes are gone)
 
-## v0.3 — Versões do pack
-- [x] Publicar versões imutáveis do pack (número sugerido, notas, mudanças calculadas sozinhas)
-- [x] Canais Estável e Teste; marcar uma versão de teste como estável
-- [x] Manifesto próprio por link secreto, com kit (mod + configuração) por canal
-- [x] Restaurar uma versão publicada como rascunho
-- [x] Mod Workbench Sync (NeoForge): avisa de versão nova e atualiza a instância em qualquer launcher; no servidor, avisa no log
-- [x] Modo desenvolvedor, fase 1: a instância de quem monta o pack identifica os .jar (Modrinth por sha512, CurseForge por impressão digital) e manda a lista de mods para o rascunho; a versão continua sendo publicada no site
-- [x] Modo desenvolvedor, fase 2: configs (`config`, `defaultconfigs`, `kubejs`) nas versões, guardados por hash, enviados pela instância e distribuídos pelo Workbench Sync sem apagar o que o jogador mexeu
-- [x] Workbench Sync no pré-lançamento do Prism/MultiMC: zip de instância pronta por canal, comando para ligar uma instância que já existe, atualização antes de o jogo abrir (qualquer loader); o mod fica para os outros launchers
-- [x] Memória e argumentos Java recomendados: o zip do Prism nasce com eles, e nas atualizações o Workbench Sync só avisa quem ainda estava com a recomendação anterior (ou abaixo da mínima)
-- [ ] Conector para instâncias que já existem: um clique (ou `.exe`) que acha o Prism, coloca o `.jar` e o comando na instância escolhida, sem colar nada à mão
-- [ ] Aplicar a memória recomendada sozinho (só com o Prism fechado: ele guarda o `instance.cfg` na memória e regrava ao abrir o jogo)
-- [x] Mods próprios do dev: upload do .jar (até 50 MB), link externo conferido pelo hash ou "o jogador coloca"; os .jar que as plataformas não conhecem entram assim pela instância
-- [x] Modo desenvolvedor, fase 3: vários editores por pack (convite por link), registro de atividade e junção das mudanças de cada instância, com escolha nos conflitos
-- [ ] Mods próprios no `.mrpack` exportado
-- [ ] Limpar do servidor os arquivos (blobs) que nenhuma versão nem rascunho usa mais
-- [ ] Exportar todas as versões (.mrpack / zip)
-- [ ] Espelho opcional no GitHub (commit, tag e release a cada versão)
+## v0.3 — Pack versions
+- [x] Publish immutable pack versions (suggested number, notes, changes computed automatically)
+- [x] Stable and Testing channels; mark a testing version as stable
+- [x] Own manifest through a secret link, with a kit (mod + configuration) per channel
+- [x] Restore a published version as the draft
+- [x] Workbench Sync mod (NeoForge): warns about a new version and updates the instance in any launcher; on the server, warns in the log
+- [x] Developer mode, phase 1: the pack builder's instance identifies the .jar files (Modrinth by sha512, CurseForge by fingerprint) and sends the mod list to the draft; versions are still published on the site
+- [x] Developer mode, phase 2: configs (`config`, `defaultconfigs`, `kubejs`) in versions, stored by hash, sent from the instance and distributed by Workbench Sync without deleting what the player changed
+- [x] Workbench Sync in Prism/MultiMC's pre-launch: ready instance zip per channel, command to hook up an existing instance, update before the game opens (any loader); the mod stays for other launchers
+- [x] Recommended memory and Java arguments: the Prism zip starts with them, and on updates Workbench Sync only warns whoever still had the previous recommendation (or is below the minimum)
+- [ ] Connector for existing instances: one click (or an `.exe`) that finds Prism and puts the `.jar` and the command in the chosen instance, with nothing to paste by hand
+- [ ] Apply the recommended memory automatically (only with Prism closed: it keeps `instance.cfg` in memory and rewrites it when the game opens)
+- [x] The dev's custom mods: .jar upload (up to 50 MB), external link checked by hash, or "players place it"; .jar files the platforms don't know come in this way from the instance
+- [x] Developer mode, phase 3: several editors per pack (invitation link), activity log and merging of each instance's changes, with a choice on conflicts
+- [ ] Custom mods in the exported `.mrpack`
+- [ ] Clean up server files (blobs) no version or draft uses anymore
+- [ ] Export every version (.mrpack / zip)
+- [ ] Optional GitHub mirror (commit, tag and release for each version)
 
-## v0.4 — Comunidade, próximos passos
-- [ ] Recuperação de senha por e-mail de verdade (hoje o link sai no log do servidor)
-- [ ] Página pública de cada mod com tags e relações (sem precisar ter o mod no catálogo)
-- [ ] Peso de voto por reputação / limitar votos de contas novas
-- [ ] Deploy (domínio, HTTPS, backup do SQLite)
+## v0.4 — Community, next steps
+- [ ] Real password recovery by e-mail (today the link goes to the server log)
+- [ ] Public page for each mod with tags and relations (without needing the mod in the catalog)
+- [ ] Vote weight by reputation / limit votes from new accounts
+- [ ] Deploy (domain, HTTPS, SQLite backup)
 
-## v0.5 — CurseForge e qualidade de dados
-- [x] Mods do CurseForge nos packs e no Workbench Sync pela API (chave só no servidor), com download manual guiado quando o autor não permite download por outros apps
-- [x] Modelo só com IDs, como o packwiz, para seguir os termos da API: o servidor guarda só ID, nome, arquivo e SHA-1; o resto fica 10 min em memória e os links saem na hora de montar o manifesto
-- [ ] Busca no CurseForge (pronta, desligada até a chave de terceiros sair; hoje se adiciona pelo ID ou link do projeto)
-- [ ] Pedir a chave de terceiros (rascunho em `curseforge-api-form.md`; faltam as URLs do site e do Git)
-- [ ] Unir o mesmo mod do Modrinth e do CurseForge numa entrada só (tags e votos compartilhados)
-- [ ] Atualização periódica em segundo plano dos mods mais usados
+## v0.5 — CurseForge and data quality
+- [x] CurseForge mods in packs and in Workbench Sync through the API (key on the server only), with guided manual download when the author doesn't allow downloads by other apps
+- [x] IDs-only model, like packwiz, to follow the API terms: the server keeps only ID, name, file and SHA-1; the rest stays 10 min in memory and the links are fetched when the manifest is built
+- [ ] CurseForge search (ready, off until the third-party key comes out; today mods are added by project ID or link)
+- [ ] Ask for the third-party key (draft in `curseforge-api-form.md`; the site and Git URLs are missing)
+- [ ] Merge the same mod from Modrinth and CurseForge into a single entry (shared tags and votes)
+- [ ] Periodic background refresh of the most used mods
 
-## v0.6 — Montagem avançada
-- [x] Camadas de tradução: versão exata exigida (ex.: Roxy → voxy Fabric 1.21.11) e ponte de loader (Sinytra Connector → mods Fabric no NeoForge), com Forgified Fabric API no lugar do Fabric API
-- [ ] Cadastro de pontes de loader pela comunidade (hoje a lista é fixa no código)
-- [ ] Resolver automaticamente dependências em cadeia ("adicionar tudo que falta")
-- [ ] Sugestões: "para esta capacidade, você tem estes mods no catálogo"
-- [ ] Exportar pacote só de servidor (sem os mods de cliente)
-- [ ] Votação da comunidade para o lado quando a plataforma não informa (ex.: CurseForge)
-- [ ] Configs e overrides (arquivos de config, datapacks, resource packs) no .mrpack
-- [ ] Comparar dois packs (diff de mods e versões)
-- [ ] Upgrade de pack: "o que falta para levar este pack para a versão X do MC?"
-- [x] Versão do loader escolhida numa lista oficial (NeoForge, Forge, Fabric, Quilt), com a estável mais nova como padrão
+## v0.6 — Advanced building
+- [x] Translation layers: exact required version (e.g. Roxy → voxy Fabric 1.21.11) and loader bridge (Sinytra Connector → Fabric mods on NeoForge), with Forgified Fabric API in place of Fabric API
+- [ ] Community registry of loader bridges (today the list is fixed in the code)
+- [ ] Resolve chained dependencies automatically ("add everything that's missing")
+- [ ] Suggestions: "for this capability, you have these mods in the catalog"
+- [ ] Export a server-only package (without client mods)
+- [ ] Community vote for the side when the platform doesn't state it (e.g. CurseForge)
+- [ ] Configs and overrides (config files, datapacks, resource packs) in the .mrpack
+- [ ] Compare two packs (diff of mods and versions)
+- [ ] Pack upgrade: "what's missing to take this pack to MC version X?"
+- [x] Loader version picked from an official list (NeoForge, Forge, Fabric, Quilt), with the newest stable one as the default
 
-## v0.7 — Importação e exportação
-- [ ] Importar instâncias do Prism/MultiMC/CurseForge App (pasta `mods/` por hash → Modrinth)
-- [ ] Importar .mrpack e manifest.json do CurseForge
-- [ ] Exportar para zip de CurseForge
-- [ ] Extensão do navegador para mandar a página atual direto ao catálogo
+## v0.7 — Import and export
+- [ ] Import Prism/MultiMC/CurseForge App instances (`mods/` folder by hash → Modrinth)
+- [ ] Import .mrpack and CurseForge's manifest.json
+- [ ] Export to a CurseForge zip
+- [ ] Browser extension to send the current page straight to the catalog
 
-## Futuro
-- [ ] Notas pessoais por mod
-- [ ] Importar favoritos do navegador (como lista pessoal ou direto para um pack)
-- [ ] Teste de inicialização automatizado do pack (headless server) para detectar crash
+## Translations
+- [x] Interface in English, with i18next set up so other languages can be added (`src/i18n/`)
+- [ ] Brazilian Portuguese translation of the site
+- [ ] Translate the server messages and the Workbench Sync window too
+
+## Future
+- [ ] Personal notes per mod
+- [ ] Import browser bookmarks (as a personal list or straight into a pack)
+- [ ] Automated pack startup test (headless server) to detect crashes

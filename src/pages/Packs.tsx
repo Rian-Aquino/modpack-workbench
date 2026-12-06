@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActionIcon,
   Alert,
@@ -52,7 +53,7 @@ import {
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
-import { depModId, ENV_LABEL, LOADERS, modEnv, type Loader, type ModEnv, type ModVersion, type Pack } from '../lib/types';
+import { depModId, LOADERS, modEnv, type Loader, type ModEnv, type ModVersion, type Pack } from '../lib/types';
 import { EnvBadge, ModIcon, SourceBadge } from '../components/common';
 import { CTagChip, ModTagChips } from '../components/community';
 import { ModBrowser } from '../components/ModBrowser';
@@ -74,44 +75,47 @@ import { go } from '../lib/router';
 import { confirmAction, notifyError, notifyOk } from '../lib/notify';
 import { Empty, LoadingRows, Page, PageHeader, SectionTitle, timeAgo } from '../components/ui';
 import { LEVEL_COLOR } from '../theme';
+import { envLabel } from '../lib/labels';
 
 function LoginNeeded() {
+  const { t } = useTranslation();
   return (
     <Empty
       icon={<IconLock size={26} />}
-      title="Seus packs ficam na sua conta"
+      title={t('packs.loginNeeded.title')}
       action={
         <Button leftSection={<IconLogin2 size={16} />} onClick={goLogin}>
-          Entrar
+          {t('packs.loginNeeded.signIn')}
         </Button>
       }
     >
-      Entre para criar packs, salvar as versões escolhidas e exportar para o launcher.
+      {t('packs.loginNeeded.hint')}
     </Empty>
   );
 }
 
 const LOADER_OPTIONS = LOADERS.map((l) => ({ value: l, label: loaderLabel(l) }));
 
-// ---------------------------------------------------------------- lista de packs
+// ---------------------------------------------------------------- pack list
 
 export function PacksPage() {
+  const { t } = useTranslation();
   const { user, loading } = useCurrentUser();
   const { packs, state, error } = usePacks();
   const [creating, setCreating] = useState(false);
-  // ícones dos primeiros mods de cada pack
+  // icons of the first mods of each pack
   const previewIds = useMemo(() => [...new Set((packs ?? []).flatMap((p) => p.modIds.slice(0, 5)))], [packs]);
   const previews = useMods(previewIds);
 
   return (
     <Page>
       <PageHeader
-        title="Meus modpacks"
-        description="Monte packs com checagem de versões, dependências e mods que fazem a mesma coisa — e exporte direto para o launcher."
+        title={t('packs.list.title')}
+        description={t('packs.list.description')}
         actions={
           user && (
             <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
-              Novo pack
+              {t('packs.list.newPack')}
             </Button>
           )
         }
@@ -134,14 +138,14 @@ export function PacksPage() {
           ) : packs.length === 0 ? (
             <Empty
               icon={<IconPackages size={26} />}
-              title="Nenhum modpack ainda"
+              title={t('packs.list.emptyTitle')}
               action={
                 <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
-                  Criar meu primeiro pack
+                  {t('packs.list.createFirst')}
                 </Button>
               }
             >
-              Escolha a versão do Minecraft e o loader, depois adicione mods pelo catálogo. O site avisa sobre dependências faltando e incompatibilidades.
+              {t('packs.list.emptyHint')}
             </Empty>
           ) : (
             <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
@@ -154,7 +158,7 @@ export function PacksPage() {
                     <IconPlus size={20} />
                   </ThemeIcon>
                   <Text size="sm" c="dimmed">
-                    Novo pack
+                    {t('packs.list.newPack')}
                   </Text>
                 </Stack>
               </Paper>
@@ -168,7 +172,9 @@ export function PacksPage() {
 }
 
 function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | null; name: string } | undefined)[] }) {
+  const { t } = useTranslation();
   const { user } = useCurrentUser();
+  const total = p.modIds.length + (p.ownMods?.length ?? 0);
   return (
     <Paper withBorder p="lg" className="hover-card clickable" onClick={() => go(`packs/${p.id}`)}>
       <Stack gap="sm">
@@ -182,14 +188,14 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
               <Badge variant="light">{loaderLabel(p.loader)}</Badge>
               {p.role === 'editor' && (
                 <Badge variant="outline" color="gray" tt="none">
-                  de {p.ownerName}
+                  {t('packs.card.byOwner', { owner: p.ownerName })}
                 </Badge>
               )}
             </Group>
           </Box>
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" onClick={(e) => e.stopPropagation()} aria-label="Ações do pack">
+              <ActionIcon variant="subtle" color="gray" onClick={(e) => e.stopPropagation()} aria-label={t('packs.card.actions')}>
                 <IconDots size={18} />
               </ActionIcon>
             </Menu.Target>
@@ -198,11 +204,11 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
                 leftSection={<IconCopy size={16} />}
                 onClick={() =>
                   duplicatePack(p)
-                    .then(() => notifyOk(`“${p.name}” duplicado.`))
+                    .then(() => notifyOk(t('packs.card.duplicated', { name: p.name })))
                     .catch((e) => notifyError(e.message))
                 }
               >
-                Duplicar
+                {t('packs.card.duplicate')}
               </Menu.Item>
               {p.role === 'editor' ? (
                 <Menu.Item
@@ -210,9 +216,9 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
                   leftSection={<IconDoorExit size={16} />}
                   onClick={() =>
                     confirmAction({
-                      title: 'Sair do pack',
-                      message: `Você deixa de editar “${p.name}”. Para voltar, precisa de um convite novo de ${p.ownerName}.`,
-                      confirmLabel: 'Sair',
+                      title: t('packs.card.leave'),
+                      message: t('packs.card.leaveMsg', { name: p.name, owner: p.ownerName }),
+                      confirmLabel: t('packs.card.leaveConfirm'),
                       danger: true,
                       onConfirm: () =>
                         user &&
@@ -222,7 +228,7 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
                     })
                   }
                 >
-                  Sair do pack
+                  {t('packs.card.leave')}
                 </Menu.Item>
               ) : (
                 <Menu.Item
@@ -230,15 +236,15 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
                   leftSection={<IconTrash size={16} />}
                   onClick={() =>
                     confirmAction({
-                      title: 'Excluir pack',
-                      message: `O pack “${p.name}” será excluído da sua conta. Não dá para desfazer.`,
-                      confirmLabel: 'Excluir',
+                      title: t('packs.card.deleteTitle'),
+                      message: t('packs.card.deleteMsg', { name: p.name }),
+                      confirmLabel: t('packs.card.delete'),
                       danger: true,
                       onConfirm: () => deletePack(p.id).catch((e) => notifyError(e.message)),
                     })
                   }
                 >
-                  Excluir
+                  {t('packs.card.delete')}
                 </Menu.Item>
               )}
             </Menu.Dropdown>
@@ -260,12 +266,12 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
             </Avatar.Group>
           ) : (
             <Text size="xs" c="dimmed">
-              Sem mods ainda
+              {t('packs.card.noMods')}
             </Text>
           )}
           <Stack gap={0} align="flex-end">
             <Text size="sm" fw={600}>
-              {p.modIds.length + (p.ownMods?.length ?? 0)} mod{p.modIds.length + (p.ownMods?.length ?? 0) === 1 ? '' : 's'}
+              {t('packs.card.mods', { count: total })}
             </Text>
             <Text size="xs" c="dimmed">
               {timeAgo(p.updatedAt)}
@@ -278,6 +284,7 @@ function PackCard({ pack: p, icons }: { pack: Pack; icons: ({ iconUrl: string | 
 }
 
 function NewPackModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
   const versions = useGameVersions();
   const [name, setName] = useState('');
   const [mc, setMc] = useState('1.21.1');
@@ -286,17 +293,17 @@ function NewPackModal({ opened, onClose }: { opened: boolean; onClose: () => voi
   const create = async () => {
     setBusy(true);
     try {
-      const p = await createPack({ name: name.trim() || 'Novo modpack', mcVersion: mc, loader });
+      const p = await createPack({ name: name.trim() || t('packs.new.defaultName'), mcVersion: mc, loader });
       setName('');
       onClose();
       go(`packs/${p.id}`);
     } catch (e) {
-      notifyError((e as Error).message, 'Não foi possível criar o pack');
+      notifyError((e as Error).message, t('packs.new.createFailed'));
     }
     setBusy(false);
   };
   return (
-    <Modal opened={opened} onClose={onClose} title={<Text fw={700}>Novo modpack</Text>}>
+    <Modal opened={opened} onClose={onClose} title={<Text fw={700}>{t('packs.new.title')}</Text>}>
       <Stack
         component="form"
         onSubmit={(e) => {
@@ -304,20 +311,20 @@ function NewPackModal({ opened, onClose }: { opened: boolean; onClose: () => voi
           void create();
         }}
       >
-        <TextInput label="Nome" placeholder="Ex.: Survival tranquilo" value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
+        <TextInput label={t('packs.new.name')} placeholder={t('packs.new.namePlaceholder')} value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
         <Group grow>
-          <McSelect label="Versão do Minecraft" value={mc} onChange={setMc} options={versions} />
-          <Select label="Loader" allowDeselect={false} data={LOADER_OPTIONS} value={loader} onChange={(v) => v && setLoader(v as Loader)} />
+          <McSelect label={t('packs.new.mc')} value={mc} onChange={setMc} options={versions} />
+          <Select label={t('packs.new.loader')} allowDeselect={false} data={LOADER_OPTIONS} value={loader} onChange={(v) => v && setLoader(v as Loader)} />
         </Group>
         <Text size="xs" c="dimmed">
-          Dá para trocar a versão e o loader depois — o site mostra quantos mods têm versão para cada combinação.
+          {t('packs.new.hint')}
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
-            Cancelar
+            {t('common.cancel')}
           </Button>
           <Button type="submit" loading={busy}>
-            Criar pack
+            {t('packs.new.create')}
           </Button>
         </Group>
       </Stack>
@@ -331,7 +338,7 @@ function McSelect({ value, onChange, options, label, size, w }: { value: string;
   return <Select label={label} size={size} w={w} searchable allowDeselect={false} data={list} value={value} onChange={(v) => v && onChange(v)} />;
 }
 
-// ---------------------------------------------------------------- montador
+// ---------------------------------------------------------------- builder
 
 export type PackView = 'list' | 'graph' | 'versions';
 
@@ -342,19 +349,20 @@ const LEVEL_ICON: Record<string, ReactNode> = {
 };
 
 export function PackBuilderPage({ packId, view = 'list' }: { packId: string; view?: PackView }) {
+  const { t } = useTranslation();
   const { user, loading } = useCurrentUser();
   const { pack, state } = usePack(packId);
   const ids = useMemo(() => pack?.modIds ?? [], [pack?.modIds]);
-  // versões do loader do pack e dos loaders que uma ponte poderia carregar (ex.: Fabric via Sinytra Connector)
+  // versions for the pack's loader and for the loaders a bridge could load (e.g. Fabric via Sinytra Connector)
   const versionLoaders = pack ? [pack.loader, ...extraLoaders(pack.loader)].join(',') : 'neoforge';
   const { versions: versionsByMod, pending } = useModVersions(ids, versionLoaders);
-  // versões exatas que camadas de tradução exigem (ex.: Roxy → voxy para Fabric 1.21.11)
+  // exact versions that translation layers require (e.g. Roxy → voxy for Fabric 1.21.11)
   const exactIds = useMemo(() => (pack ? [...exactRequirements(pack, versionsByMod).values()].map((r) => r.versionId) : []), [pack, versionsByMod]);
   const exactVersions = useVersionsById(exactIds);
-  // como ficaria cada mod sem versão fixada (para o rótulo "auto")
+  // what each mod would get without a pinned version (for the "auto" label)
   const auto = useMemo(() => (pack ? resolveVersions({ ...pack, pinned: {} }, versionsByMod, exactVersions) : null), [pack, versionsByMod, exactVersions]);
 
-  // dependências das versões escolhidas também precisam de nome
+  // dependencies of the chosen versions need names too
   const depIds = useMemo(() => {
     if (!pack) return [];
     const out = new Set<string>();
@@ -375,7 +383,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
   const [filter, setFilter] = useState('');
   const [envFilter, setEnvFilter] = useState<ModEnv | 'all'>('all');
   const [tab, setTab] = useState<'pack' | 'add' | null>(null);
-  // decide a aba inicial uma vez (pack vazio → "Adicionar"), e não muda sozinha depois
+  // picks the initial tab once (empty pack → "Add"), and doesn't change it by itself afterwards
   useEffect(() => {
     if (pack && tab === null) setTab(pack.modIds.length ? 'pack' : 'add');
   }, [pack, tab]);
@@ -402,14 +410,14 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
         ) : (
           <Empty
             icon={<IconPackages size={26} />}
-            title="Pack não encontrado"
+            title={t('packs.builder.notFound')}
             action={
               <Button variant="default" leftSection={<IconArrowLeft size={16} />} onClick={() => go('packs')}>
-                Voltar para meus packs
+                {t('packs.builder.back')}
               </Button>
             }
           >
-            Ele pode ter sido excluído, ou pertence a outra conta.
+            {t('packs.builder.notFoundHint')}
           </Empty>
         )}
       </Page>
@@ -429,7 +437,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
   const modWarnLevel = new Map<string, string>();
   for (const w of result.warnings) if (!ignored.has(w.id) && w.level !== 'info') for (const id of w.modIds) if (modWarnLevel.get(id) !== 'error') modWarnLevel.set(id, w.level);
 
-  // cobertura de tags no pack (tags aceitas pela comunidade)
+  // tag coverage in the pack (tags accepted by the community)
   const coverageMap = new Map<string, string[]>();
   for (const id of pack.modIds) for (const s of acceptedTags(modTags.get(id))) coverageMap.set(s.tagId, [...(coverageMap.get(s.tagId) ?? []), id]);
   const coverage = [...coverageMap.entries()]
@@ -438,7 +446,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
     .sort((a, b) => Number(b.tag.kind === 'capability') - Number(a.tag.kind === 'capability') || b.mods.length - a.mods.length);
   const vote = async (fn: () => Promise<unknown>) => (user ? fn() : goLogin());
   const f = filter.trim().toLowerCase();
-  // lado de cada mod (cliente / servidor / ambos)
+  // side of each mod (client / server / both)
   const envOf = (id: string): ModEnv => {
     const m = mods.get(id);
     return m ? modEnv(m) : 'unknown';
@@ -451,21 +459,21 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
     .sort((a, b) => (mods.get(a)?.name ?? '').localeCompare(mods.get(b)?.name ?? ''));
 
   const status = !pack.modIds.length
-    ? { color: 'gray', icon: <IconPackages size={18} />, text: 'Pack vazio', sub: 'Adicione mods para começar' }
+    ? { color: 'gray', icon: <IconPackages size={18} />, text: t('packs.builder.status.empty'), sub: t('packs.builder.status.emptySub') }
     : pending.size
-      ? { color: 'blue', icon: <IconDownload size={18} />, text: 'Verificando…', sub: `Baixando versões de ${pending.size} mod(s)` }
+      ? { color: 'blue', icon: <IconDownload size={18} />, text: t('packs.builder.status.checking'), sub: t('packs.builder.status.checkingSub', { count: pending.size }) }
       : errors
-        ? { color: 'red', icon: <IconX size={18} />, text: `${errors} problema${errors > 1 ? 's' : ''} para resolver`, sub: 'O pack pode não abrir assim' }
+        ? { color: 'red', icon: <IconX size={18} />, text: t('packs.builder.status.problems', { count: errors }), sub: t('packs.builder.status.problemsSub') }
         : warns
-          ? { color: 'yellow', icon: <IconAlertTriangle size={18} />, text: `Pronto, com ${warns} aviso${warns > 1 ? 's' : ''}`, sub: 'Vale dar uma olhada' }
-          : { color: 'grass', icon: <IconCircleCheck size={18} />, text: 'Tudo certo', sub: 'Pronto para exportar' };
+          ? { color: 'yellow', icon: <IconAlertTriangle size={18} />, text: t('packs.builder.status.warnings', { count: warns }), sub: t('packs.builder.status.warningsSub') }
+          : { color: 'grass', icon: <IconCircleCheck size={18} />, text: t('packs.builder.status.ok'), sub: t('packs.builder.status.okSub') };
 
   const doExport = async () => {
     const r = await exportMrpack(pack, mods, result.resolved);
     setExportMsg(
-      `.mrpack exportado com ${r.exported} mods.` +
-        (r.skipped.length ? ` Fora do arquivo (sem versão resolvida): ${r.skipped.join(', ')}.` : '') +
-        (pack.loaderVersion ? '' : ' Atenção: sem versão do loader — alguns launchers exigem.'),
+      t('packs.builder.exported', { count: r.exported }) +
+        (r.skipped.length ? t('packs.builder.exportSkipped', { list: r.skipped.join(', ') }) : '') +
+        (pack.loaderVersion ? '' : t('packs.builder.exportNoLoader')),
     );
   };
 
@@ -475,7 +483,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
         above={
           <Anchor href="#/packs" size="sm" c="dimmed">
             <Group gap={4}>
-              <IconArrowLeft size={14} /> Meus modpacks
+              <IconArrowLeft size={14} /> {t('packs.builder.backToList')}
             </Group>
           </Anchor>
         }
@@ -488,7 +496,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
             rightSectionPointerEvents="none"
             w={`min(100%, ${Math.max(160, pack.name.length * 15 + 44)}px)`}
             styles={{ input: { fontSize: 26, fontWeight: 700, height: 'auto', padding: 0 } }}
-            aria-label="Nome do pack"
+            aria-label={t('packs.builder.packName')}
           />
         }
         actions={
@@ -501,7 +509,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                   value: 'list',
                   label: (
                     <Group gap={6} wrap="nowrap">
-                      <IconList size={16} /> Lista
+                      <IconList size={16} /> {t('packs.builder.viewList')}
                     </Group>
                   ),
                 },
@@ -509,7 +517,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                   value: 'graph',
                   label: (
                     <Group gap={6} wrap="nowrap">
-                      <IconHierarchy3 size={16} /> Grafo
+                      <IconHierarchy3 size={16} /> {t('packs.builder.viewGraph')}
                     </Group>
                   ),
                 },
@@ -517,7 +525,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                   value: 'versions',
                   label: (
                     <Group gap={6} wrap="nowrap">
-                      <IconHistory size={16} /> Versões
+                      <IconHistory size={16} /> {t('packs.builder.viewVersions')}
                     </Group>
                   ),
                 },
@@ -526,21 +534,21 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
             <Menu position="bottom-end" width={240}>
               <Menu.Target>
                 <Button leftSection={<IconPackageExport size={16} />} disabled={pending.size > 0 || !pack.modIds.length}>
-                  Exportar
+                  {t('packs.builder.export')}
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item leftSection={<IconPackageExport size={16} />} onClick={doExport}>
-                  <Text size="sm">Modrinth (.mrpack)</Text>
+                  <Text size="sm">{t('packs.builder.exportMrpack')}</Text>
                   <Text size="xs" c="dimmed">
-                    Abre no Prism, ATLauncher, Modrinth App…
+                    {t('packs.builder.exportMrpackHint')}
                   </Text>
                 </Menu.Item>
                 <Menu.Item leftSection={<IconFileTypography size={16} />} onClick={() => exportMarkdown(pack, mods, result.resolved)}>
-                  Lista em Markdown (.md)
+                  {t('packs.builder.exportMd')}
                 </Menu.Item>
                 <Menu.Item leftSection={<IconFileTypeCsv size={16} />} onClick={() => exportCsv(pack, mods, result.resolved)}>
-                  Planilha (.csv)
+                  {t('packs.builder.exportCsv')}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
@@ -548,12 +556,12 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
         }
       />
 
-      {/* configuração + status */}
+      {/* settings + status */}
       <Paper withBorder p="md" mb="lg">
         <Group justify="space-between" gap="lg" wrap="wrap">
           <Group gap="sm" wrap="wrap" align="flex-end">
-            <McSelect label="Minecraft" size="xs" w={120} value={pack.mcVersion} onChange={(mcVersion) => update({ mcVersion })} options={gameVersions} />
-            <Select label="Loader" size="xs" w={130} allowDeselect={false} data={LOADER_OPTIONS} value={pack.loader} onChange={(v) => v && update({ loader: v as Loader })} />
+            <McSelect label={t('packs.builder.mc')} size="xs" w={120} value={pack.mcVersion} onChange={(mcVersion) => update({ mcVersion })} options={gameVersions} />
+            <Select label={t('packs.builder.loader')} size="xs" w={130} allowDeselect={false} data={LOADER_OPTIONS} value={pack.loader} onChange={(v) => v && update({ loader: v as Loader })} />
             <LoaderVersionSelect loader={pack.loader} mc={pack.mcVersion} value={pack.loaderVersion} onChange={(loaderVersion) => update({ loaderVersion })} />
           </Group>
           <Group gap="sm" wrap="nowrap">
@@ -563,13 +571,13 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
             <Box>
               <Text fw={700}>{status.text}</Text>
               <Text size="xs" c="dimmed">
-                {pack.modIds.length} mod{pack.modIds.length === 1 ? '' : 's'}
-                {pack.ownMods?.length ? ` + ${pack.ownMods.length} próprio${pack.ownMods.length === 1 ? '' : 's'}` : ''} · {status.sub}
+                {t('packs.builder.modCount', { count: pack.modIds.length })}
+                {pack.ownMods?.length ? t('packs.builder.ownCount', { count: pack.ownMods.length }) : ''} · {status.sub}
               </Text>
               {pack.modIds.length > 0 && (
                 <Text size="xs" c="dimmed">
-                  {envCount.both} nos dois · {envCount.client} só cliente · {envCount.server} só servidor
-                  {envCount.unknown > 0 && ` · ${envCount.unknown} sem informação`}
+                  {t('packs.builder.envCounts', { both: envCount.both, client: envCount.client, server: envCount.server })}
+                  {envCount.unknown > 0 && t('packs.builder.envUnknown', { count: envCount.unknown })}
                 </Text>
               )}
             </Box>
@@ -597,10 +605,10 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                 <Tabs value={activeTab} onChange={(v) => v && setTab(v as 'pack' | 'add')} mb="md">
                   <Tabs.List>
                     <Tabs.Tab value="pack" leftSection={<IconPackages size={16} />}>
-                      No pack ({pack.modIds.length})
+                      {t('packs.builder.tabPack', { count: pack.modIds.length })}
                     </Tabs.Tab>
                     <Tabs.Tab value="add" leftSection={<IconPlus size={16} />}>
-                      Adicionar mods
+                      {t('packs.builder.tabAdd')}
                     </Tabs.Tab>
                   </Tabs.List>
                 </Tabs>
@@ -609,14 +617,14 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                 ) : !pack.modIds.length ? (
                   <Empty
                     icon={<IconPackages size={26} />}
-                    title="Pack vazio"
+                    title={t('packs.builder.emptyPack')}
                     action={
                       <Button leftSection={<IconPlus size={16} />} onClick={() => setTab('add')}>
-                        Adicionar mods
+                        {t('packs.builder.addMods')}
                       </Button>
                     }
                   >
-                    Busque mods filtrados para {pack.mcVersion} / {loaderLabel(pack.loader)}.
+                    {t('packs.builder.emptyPackHint', { mc: pack.mcVersion, loader: loaderLabel(pack.loader) })}
                   </Empty>
                 ) : (
                   <Stack gap="xs">
@@ -626,10 +634,10 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                         value={envFilter}
                         onChange={(v) => setEnvFilter(v as ModEnv | 'all')}
                         data={[
-                          { value: 'all', label: `Todos (${pack.modIds.length})` },
+                          { value: 'all', label: t('packs.builder.all', { count: pack.modIds.length }) },
                           ...(['client', 'server', 'both', 'unknown'] as ModEnv[])
                             .filter((e) => e !== 'unknown' || envCount.unknown > 0)
-                            .map((e) => ({ value: e, label: `${ENV_LABEL[e]} (${envCount[e]})` })),
+                            .map((e) => ({ value: e, label: t('packs.builder.envOption', { label: envLabel(e), count: envCount[e] }) })),
                         ]}
                       />
                       {pack.modIds.length > 8 && (
@@ -637,7 +645,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                           size="xs"
                           style={{ flex: 1, minWidth: 160 }}
                           leftSection={<IconSearch size={14} />}
-                          placeholder="Filtrar por nome…"
+                          placeholder={t('packs.builder.filter')}
                           value={filter}
                           onChange={(e) => setFilter(e.currentTarget.value)}
                         />
@@ -649,7 +657,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                       const how = result.via.get(id);
                       const vs = versionsByMod.get(id) ?? [];
                       const autoV = auto?.resolved.get(id);
-                      // versões do MC + loader do pack; depois as que uma camada de tradução carrega; depois as demais (fixar à mão)
+                      // versions for the pack's MC + loader; then the ones a translation layer loads; then the rest (pin by hand)
                       const fits = (x: ModVersion) => x.gameVersions.includes(pack.mcVersion) && loaderMatches(x.loaders, pack.loader);
                       const byDate = (a: ModVersion, b: ModVersion) => b.datePublished.localeCompare(a.datePublished);
                       const keep = (x: ModVersion, i: number) => i < 40 || x.id === pack.pinned[id] || x.id === autoV?.id;
@@ -661,7 +669,17 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                       return (
                         <Paper key={id} withBorder p="xs" pl="sm" className="hover-card">
                           <Group gap="sm" wrap="nowrap">
-                            <Tooltip label={lvl === 'error' ? 'Tem problema — veja a verificação' : lvl === 'warn' ? 'Tem aviso' : lvl === 'pending' ? 'Verificando…' : 'OK'}>
+                            <Tooltip
+                              label={
+                                lvl === 'error'
+                                  ? t('packs.builder.rowError')
+                                  : lvl === 'warn'
+                                    ? t('packs.builder.rowWarn')
+                                    : lvl === 'pending'
+                                      ? t('packs.builder.rowPending')
+                                      : t('packs.builder.rowOk')
+                              }
+                            >
                               <ThemeIcon size={22} radius="xl" variant="light" color={lvl === 'error' ? 'red' : lvl === 'warn' ? 'yellow' : lvl === 'pending' ? 'gray' : 'grass'}>
                                 {lvl === 'error' ? <IconX size={13} /> : lvl === 'warn' ? <IconAlertTriangle size={13} /> : lvl === 'pending' ? <IconDownload size={13} /> : <IconCheck size={13} />}
                               </ThemeIcon>
@@ -678,16 +696,26 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                                   <Tooltip
                                     multiline
                                     w={280}
-                                    label={`Versão ${v.versionNumber} para ${versionTarget(v)}. ${how.kind === 'exact' ? `É a versão que o ${viaName} exige: ele faz este mod rodar no ${loaderLabel(pack.loader)} ${pack.mcVersion}.` : `O ${viaName} carrega mods ${v.loaders.map(loaderLabel).join('/')} no ${loaderLabel(pack.loader)}.`}`}
+                                    label={
+                                      how.kind === 'exact'
+                                        ? t('packs.builder.viaExact', { version: v.versionNumber, target: versionTarget(v), via: viaName, loader: loaderLabel(pack.loader), mc: pack.mcVersion })
+                                        : t('packs.builder.viaBridge', {
+                                            version: v.versionNumber,
+                                            target: versionTarget(v),
+                                            via: viaName,
+                                            loaders: v.loaders.map(loaderLabel).join('/'),
+                                            loader: loaderLabel(pack.loader),
+                                          })
+                                    }
                                   >
                                     <Badge size="xs" variant="light" color="violet" leftSection={<IconArrowsExchange size={11} />}>
-                                      via {viaName}
+                                      {t('packs.builder.via', { name: viaName })}
                                     </Badge>
                                   </Tooltip>
                                 )}
                                 {how?.kind === 'foreign' && (
                                   <Badge size="xs" variant="light" color="yellow">
-                                    fora do pack
+                                    {t('packs.builder.foreign')}
                                   </Badge>
                                 )}
                               </Group>
@@ -701,11 +729,11 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                                 comboboxProps={{ width: 'max-content' }}
                                 value={pack.pinned[id] ?? ''}
                                 data={[
-                                  { value: '', label: `auto: ${autoV?.versionNumber ?? '?'}` },
+                                  { value: '', label: t('packs.builder.auto', { version: autoV?.versionNumber ?? '?' }) },
                                   ...(native.length
                                     ? [{ group: `${loaderLabel(pack.loader)} ${pack.mcVersion}`, items: native.map((o) => ({ value: o.id, label: `${o.versionNumber} (${o.versionType})` })) }]
                                     : []),
-                                  ...(extra.length ? [{ group: 'Outros loaders / MC', items: extra.map((o) => ({ value: o.id, label: `${o.versionNumber} · ${versionTarget(o)}` })) }] : []),
+                                  ...(extra.length ? [{ group: t('packs.builder.otherLoaders'), items: extra.map((o) => ({ value: o.id, label: `${o.versionNumber} · ${versionTarget(o)}` })) }] : []),
                                 ]}
                                 onChange={(val) => {
                                   const pinned = { ...pack.pinned };
@@ -716,11 +744,11 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                               />
                             ) : (
                               <Text size="xs" c="dimmed" w={170} truncate>
-                                {v?.versionNumber ?? (pending.has(id) ? '…' : 'sem versão')}
+                                {v?.versionNumber ?? (pending.has(id) ? '…' : t('packs.builder.noVersion'))}
                               </Text>
                             )}
-                            <Tooltip label="Remover do pack">
-                              <ActionIcon className="row-actions" variant="subtle" color="red" onClick={() => removeMod(id)} aria-label="Remover do pack">
+                            <Tooltip label={t('packs.builder.remove')}>
+                              <ActionIcon className="row-actions" variant="subtle" color="red" onClick={() => removeMod(id)} aria-label={t('packs.builder.remove')}>
                                 <IconTrash size={16} />
                               </ActionIcon>
                             </Tooltip>
@@ -730,7 +758,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                     })}
                     {!sortedIds.length && (
                       <Text size="sm" c="dimmed" ta="center" py="md">
-                        Nenhum mod do pack com esse filtro.
+                        {t('packs.builder.noMatch')}
                       </Text>
                     )}
                   </Stack>
@@ -744,24 +772,24 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
             <Stack className="sticky-col">
               <Card p="md">
                 <Group justify="space-between" mb="sm">
-                  <Title order={2}>Verificação</Title>
+                  <Title order={2}>{t('packs.builder.check')}</Title>
                   <Group gap={6}>
                     <Badge color={errors ? 'red' : 'gray'} variant={errors ? 'filled' : 'default'}>
-                      {errors} erro(s)
+                      {t('packs.builder.errors', { count: errors })}
                     </Badge>
                     <Badge color={warns ? 'yellow' : 'gray'} variant={warns ? 'light' : 'default'}>
-                      {warns} aviso(s)
+                      {t('packs.builder.warns', { count: warns })}
                     </Badge>
                   </Group>
                 </Group>
                 <Group gap="md" mb="sm">
-                  <Checkbox size="xs" checked={showInfo} onChange={(e) => setShowInfo(e.currentTarget.checked)} label={`integrações opcionais (${optionalCount})`} />
+                  <Checkbox size="xs" checked={showInfo} onChange={(e) => setShowInfo(e.currentTarget.checked)} label={t('packs.builder.optional', { count: optionalCount })} />
                   {pack.ignoredWarnings.length > 0 && (
                     <Checkbox
                       size="xs"
                       checked={showIgnored}
                       onChange={(e) => setShowIgnored(e.currentTarget.checked)}
-                      label={`ignorados (${result.warnings.filter((w) => ignored.has(w.id)).length})`}
+                      label={t('packs.builder.ignored', { count: result.warnings.filter((w) => ignored.has(w.id)).length })}
                     />
                   )}
                 </Group>
@@ -771,7 +799,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                       {!pack.modIds.length ? <IconPackages size={16} /> : pending.size ? <IconDownload size={16} /> : <IconCheck size={16} />}
                     </ThemeIcon>
                     <Text size="sm" c="dimmed">
-                      {!pack.modIds.length ? 'Adicione mods para verificar.' : pending.size ? 'Verificando…' : 'Nenhum problema encontrado.'}
+                      {!pack.modIds.length ? t('packs.builder.addToCheck') : pending.size ? t('packs.builder.rowPending') : t('packs.builder.noProblems')}
                     </Text>
                   </Group>
                 ) : (
@@ -794,22 +822,22 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                           )}
                           {w.kind === 'unsynced' && (
                             <Button size="compact-sm" variant="default" onClick={() => reloadVersions(w.modIds, versionLoaders)}>
-                              Tentar de novo
+                              {t('packs.builder.tryAgain')}
                             </Button>
                           )}
                           {w.pair && (
                             <>
                               <Button size="compact-sm" variant="default" onClick={() => vote(() => createPair(w.pair!.a, w.pair!.b, 'redundant'))}>
-                                São redundantes
+                                {t('packs.builder.redundant')}
                               </Button>
                               <Button size="compact-sm" variant="default" onClick={() => vote(() => createPair(w.pair!.a, w.pair!.b, 'complementary'))}>
-                                São complementares
+                                {t('packs.builder.complementary')}
                               </Button>
                             </>
                           )}
                           {w.claimId && (
                             <Button size="compact-sm" variant="subtle" color="gray" onClick={() => vote(() => votePair(w.claimId!, -1))}>
-                              Discordo
+                              {t('packs.builder.disagree')}
                             </Button>
                           )}
                           {(w.kind === 'overlap' || w.kind === 'possible-overlap') &&
@@ -825,7 +853,7 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
                               color="gray"
                               onClick={() => update({ ignoredWarnings: ignored.has(w.id) ? pack.ignoredWarnings.filter((x) => x !== w.id) : [...pack.ignoredWarnings, w.id] })}
                             >
-                              {ignored.has(w.id) ? 'Reativar' : 'Ignorar'}
+                              {ignored.has(w.id) ? t('packs.builder.restore') : t('packs.builder.dismiss')}
                             </Button>
                           )}
                         </Group>
@@ -837,9 +865,9 @@ export function PackBuilderPage({ packId, view = 'list' }: { packId: string; vie
 
               {coverage.length > 0 && (
                 <Card p="md">
-                  <SectionTitle>O que o pack cobre</SectionTitle>
+                  <SectionTitle>{t('packs.builder.coverage')}</SectionTitle>
                   <Text size="xs" c="dimmed" mb="sm">
-                    Tags dos mods. Duas ou mais na mesma ◆ capacidade podem ser redundantes.
+                    {t('packs.builder.coverageHint')}
                   </Text>
                   <Stack gap={6}>
                     {coverage.map(({ tag, mods: list }) => (

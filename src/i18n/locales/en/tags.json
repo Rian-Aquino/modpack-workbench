@@ -1,0 +1,85 @@
+{
+  "title": "Community tags",
+  "description": "Tags arranged in a tree and voted on by the people who use the site. Tags of the <b>◆ capability</b> kind feed the detection of redundant mods in the pack builder.",
+  "tabs": {
+    "tree": "Taxonomy",
+    "triage": "Untagged mods",
+    "propose": "Propose a tag",
+    "moderation": "Moderation"
+  },
+  "serverDown": "Server unavailable",
+  "tryAgain": "Try again",
+  "tree": {
+    "proposed": "proposed",
+    "mods_one": "{{count}} mod",
+    "mods_other": "{{count}} mods",
+    "filter": "Filter tags…",
+    "summary": "{{count}} tags · ◆ = capability (used to detect redundancy)"
+  },
+  "detail": {
+    "notFound": "Tag not found",
+    "merged": "“{{name}}” was merged into <link>{{target}}</link>.",
+    "noDescription": "No description.",
+    "subtags": "Subtags:",
+    "mods": "Mods with this tag",
+    "noVotes": "No mod voted yet.",
+    "votes_one": "{{pct}} · {{count}} vote · confidence {{confidence}}",
+    "votes_other": "{{pct}} · {{count}} votes · confidence {{confidence}}"
+  },
+  "editor": {
+    "title": "Edit (moderation)",
+    "name": "Name",
+    "description": "Description",
+    "approve": "Approve",
+    "deprecate": "Deprecate",
+    "deprecateMsg": "It disappears from searches and suggestions, but the votes are kept.",
+    "restore": "Restore",
+    "merge": "Merge into another tag (synonym)",
+    "mergeTarget": "Choose the target tag…",
+    "mergeTitle": "Merge tags",
+    "mergeMsg": "“{{name}}” becomes a synonym of “{{target}}”. The votes move to it.",
+    "mergeConfirm": "Merge"
+  },
+  "kind": "Kind",
+  "parent": "Inside",
+  "root": "(root)",
+  "propose": {
+    "signInTitle": "Sign in to propose tags",
+    "signIn": "Sign in",
+    "signInHint": "Proposals go through a moderator before showing up for everyone.",
+    "asModerator": "As a moderator, your tag goes in approved right away.",
+    "asUser": "Your proposal waits in the queue until a moderator approves it. Meanwhile, you can already use it on your mods.",
+    "namePlaceholder": "E.g. Particle culling",
+    "similar": "Similar ones that already exist:",
+    "descriptionHint": "What belongs in this tag and what doesn't",
+    "create": "Create tag",
+    "send": "Send proposal"
+  },
+  "triage": {
+    "intro": "Mods land here when someone searches, opens or adds to a pack a mod that has no tag yet. Give it at least one tag and move on to the next.",
+    "signInToVote": "<link>Sign in</link> to vote.",
+    "emptyTitle": "Queue cleared!",
+    "empty": "No untagged mods for now. New mods land here as people search and build packs.",
+    "left_one": "{{count}} untagged mod",
+    "left_other": "{{count}} untagged mods",
+    "next": "Next →",
+    "skip": "Skip →",
+    "open": "open ↗",
+    "fullSheet": "full details"
+  },
+  "moderation": {
+    "onlyModerators": "Moderators only",
+    "proposed": "Proposed tags ({{count}})",
+    "nothing": "Nothing in the queue.",
+    "approve": "Approve",
+    "editMerge": "Edit/merge",
+    "reject": "Reject",
+    "users": "Users",
+    "roles": {
+      "user": "user",
+      "moderator": "moderator",
+      "admin": "admin"
+    },
+    "history": "History"
+  }
+}

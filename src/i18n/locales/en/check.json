@@ -1,0 +1,43 @@
+{
+  "none": "none",
+  "add": "Add {{name}}",
+  "unsynced": {
+    "title": "{{mod}}: couldn't download the versions",
+    "detail": "The mod's platform (Modrinth or CurseForge) may be down. Try again."
+  },
+  "version": {
+    "title": "{{mod}} has no version for {{mc}} / {{loader}}",
+    "bridge": "It has a version for {{loaders}} {{mc}}: with {{bridge}} in the pack, it runs on {{loader}}.",
+    "available": "Minecraft versions with {{loader}}: {{list}}."
+  },
+  "exact": {
+    "title": "{{by}} requires another version of {{mod}}",
+    "detail": "You pinned {{version}}. Switch back to \"auto\" to use the version {{by}} asks for."
+  },
+  "foreign": {
+    "title": "{{mod}}: version from outside the pack ({{target}})",
+    "detail": "Pinned by hand. It only works if some mod in the pack makes it run on {{loader}} {{mc}} (a translation layer)."
+  },
+  "missing": {
+    "title": "{{mod}} requires {{dep}}",
+    "substitute": "{{mod}} is a {{guest}} mod and asks for {{dep}}; on {{loader}}, {{sub}} plays that role."
+  },
+  "conflict": {
+    "title": "{{a}} is incompatible with {{b}}",
+    "detail": "Declared by the mod's author."
+  },
+  "optional": {
+    "title": "{{mod}} has an optional integration with {{dep}}"
+  },
+  "community": {
+    "votes_one": "community: {{pct}} of {{count}} vote",
+    "votes_other": "community: {{pct}} of {{count}} votes",
+    "incompatible": "{{a}} and {{b}} are incompatible",
+    "redundant": "{{a}} and {{b}} are redundant",
+    "needsPatch": "{{a}} and {{b}} need a patch to work together"
+  },
+  "maybe": {
+    "title": "Possible overlap: {{a}} and {{b}}",
+    "detail": "Both have the capability “{{tag}}”. Nobody has voted yet on whether they are redundant or complementary."
+  }
+}

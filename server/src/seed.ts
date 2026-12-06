@@ -4,79 +4,132 @@ import type { TagKind } from '../../shared/community.ts';
 type Seed = [id: string, name: string, kind: TagKind, description?: string, children?: Seed[]];
 
 /**
- * Taxonomia inicial. É inserida com "insert or ignore": tags novas adicionadas aqui entram
- * no banco, mas edições feitas pela moderação nunca são sobrescritas.
+ * Initial taxonomy. It is inserted with "insert or ignore": new tags added here go into
+ * the database, but edits made by moderators are never overwritten.
  */
 const TAXONOMY: Seed[] = [
-  ['performance', 'Performance', 'category', 'Mods que deixam o jogo mais rápido ou mais leve.', [
-    ['perf-render', 'Renderização', 'category', '', [
-      ['render-engine', 'Motor de renderização', 'capability', 'Substitui o pipeline de renderização do jogo (Sodium, Embeddium…).'],
-      ['render-opt', 'Otimização de render pontual', 'feature', 'Otimizações específicas que costumam somar a um motor de render (texto, mapas, HUD…).'],
-      ['entity-culling', 'Culling de entidades', 'capability', 'Deixa de renderizar entidades e block entities fora de vista.'],
-      ['block-culling', 'Culling de blocos e faces', 'capability', 'Deixa de renderizar faces de blocos que não aparecem.'],
-      ['particle-culling', 'Culling de partículas', 'capability'],
-      ['lod', 'LOD / terreno distante', 'capability', 'Renderiza terreno distante com menos detalhe (Distant Horizons, Voxy…).'],
-      ['shader-loader', 'Carregador de shaders', 'capability', 'Carrega shader packs (Iris, Oculus…).'],
-      ['background-fps', 'FPS em segundo plano', 'capability', 'Reduz FPS quando a janela está sem foco ou o jogador inativo.'],
-    ]],
-    ['perf-world', 'Mundo e servidor', 'category', '', [
-      ['chunk-gen', 'Geração de chunks em paralelo', 'capability', 'Paraleliza/reorganiza a geração e o carregamento de chunks (C2ME…).'],
-      ['noise-opt', 'Otimização do noise de worldgen', 'capability', 'Acelera os cálculos de noise/densidade da geração de terreno (Noisium…).'],
-      ['lighting', 'Motor de iluminação', 'capability', 'Reescreve o cálculo de luz (Starlight, ScalableLux…).'],
-      ['logic-opt', 'Otimização de lógica/tick', 'capability', 'Otimiza física, IA, redstone e outros sistemas por tick (Lithium, Radium…).'],
-      ['network', 'Otimização de rede', 'capability', 'Reduz uso de banda/CPU dos pacotes (Krypton…).'],
-    ]],
-    ['perf-memory', 'Memória e inicialização', 'category', '', [
-      ['ram-reduction', 'Redução de uso de RAM', 'capability', 'Reduz memória usada, p.ex. deduplicando dados de blocos e modelos (FerriteCore…).'],
-      ['startup-time', 'Tempo de inicialização', 'capability', 'Acelera o carregamento do jogo e dos mods.'],
-    ]],
-  ]],
-  ['world', 'Mundo e worldgen', 'category', '', [
-    ['terrain', 'Formato do terreno', 'capability', 'Reescreve a forma do terreno (montanhas, oceanos, continentes). Ex.: Tectonic.'],
-    ['biomes', 'Novos biomas', 'feature'],
-    ['structures', 'Estruturas', 'feature', 'Adiciona estruturas, vilas, dungeons.'],
-    ['caves', 'Cavernas', 'feature'],
-    ['dimensions', 'Dimensões', 'feature'],
-    ['worldgen-lib', 'Biblioteca de worldgen', 'feature', 'Ferramentas para outros mods/datapacks de worldgen (Lithostitched…).'],
-  ]],
-  ['interface', 'Interface', 'category', '', [
-    ['minimap', 'Minimapa', 'capability'],
-    ['worldmap', 'Mapa-múndi', 'capability'],
-    ['recipe-viewer', 'Visualizador de receitas', 'capability', 'JEI, REI, EMI.'],
-    ['inventory-sort', 'Organização de inventário', 'capability'],
-    ['mod-menu', 'Lista/configuração de mods', 'capability'],
-    ['tooltips', 'Tooltips e informações', 'feature', 'Mostra informações extras (Jade, WTHIT, tooltips…).'],
-    ['hud', 'HUD', 'feature'],
-  ]],
-  ['gameplay', 'Gameplay', 'category', '', [
-    ['tech', 'Tecnologia e automação', 'feature'],
-    ['magic', 'Magia', 'feature'],
-    ['storage', 'Armazenamento', 'feature'],
-    ['mobs', 'Criaturas', 'feature'],
-    ['farming', 'Agricultura e comida', 'feature'],
-    ['building', 'Construção e decoração', 'feature'],
-    ['adventure', 'Aventura e exploração', 'feature'],
-    ['qol', 'Qualidade de vida (QoL)', 'feature'],
-  ]],
-  ['visual', 'Visual e áudio', 'category', '', [
-    ['animations', 'Animações', 'feature'],
-    ['ambient-sound', 'Som ambiente', 'feature'],
-    ['visual-effects', 'Efeitos visuais', 'feature'],
-  ]],
-  ['traits', 'Características', 'category', 'Como o mod é, não o que ele faz.', [
-    ['library', 'Biblioteca / API', 'trait', 'Não faz nada sozinho; outros mods dependem dele.'],
-    ['lightweight', 'Leve', 'trait'],
-    ['vanilla-plus', 'Estilo vanilla+', 'trait'],
-    ['highly-configurable', 'Muito configurável', 'trait'],
-  ]],
-  ['ecosystem', 'Ecossistemas', 'category', 'Addons e integrações.', [
-    ['create-addon', 'Addon de Create', 'ecosystem'],
-  ]],
+  [
+    'performance',
+    'Performance',
+    'category',
+    'Mods that make the game faster or lighter.',
+    [
+      [
+        'perf-render',
+        'Rendering',
+        'category',
+        '',
+        [
+          ['render-engine', 'Rendering engine', 'capability', 'Replaces the game rendering pipeline (Sodium, Embeddium…).'],
+          ['render-opt', 'Targeted render optimization', 'feature', 'Specific optimizations that usually stack with a rendering engine (text, maps, HUD…).'],
+          ['entity-culling', 'Entity culling', 'capability', 'Stops rendering entities and block entities that are out of sight.'],
+          ['block-culling', 'Block and face culling', 'capability', 'Stops rendering block faces that are not visible.'],
+          ['particle-culling', 'Particle culling', 'capability'],
+          ['lod', 'LOD / distant terrain', 'capability', 'Renders distant terrain with less detail (Distant Horizons, Voxy…).'],
+          ['shader-loader', 'Shader loader', 'capability', 'Loads shader packs (Iris, Oculus…).'],
+          ['background-fps', 'Background FPS', 'capability', 'Lowers FPS when the window is unfocused or the player is idle.'],
+        ],
+      ],
+      [
+        'perf-world',
+        'World and server',
+        'category',
+        '',
+        [
+          ['chunk-gen', 'Parallel chunk generation', 'capability', 'Parallelizes/reorganizes chunk generation and loading (C2ME…).'],
+          ['noise-opt', 'Worldgen noise optimization', 'capability', 'Speeds up the noise/density math of terrain generation (Noisium…).'],
+          ['lighting', 'Lighting engine', 'capability', 'Rewrites the light calculation (Starlight, ScalableLux…).'],
+          ['logic-opt', 'Logic/tick optimization', 'capability', 'Optimizes physics, AI, redstone and other per-tick systems (Lithium, Radium…).'],
+          ['network', 'Network optimization', 'capability', 'Reduces the bandwidth/CPU used by packets (Krypton…).'],
+        ],
+      ],
+      [
+        'perf-memory',
+        'Memory and startup',
+        'category',
+        '',
+        [
+          ['ram-reduction', 'RAM usage reduction', 'capability', 'Reduces the memory used, e.g. by deduplicating block and model data (FerriteCore…).'],
+          ['startup-time', 'Startup time', 'capability', 'Speeds up loading the game and the mods.'],
+        ],
+      ],
+    ],
+  ],
+  [
+    'world',
+    'World and worldgen',
+    'category',
+    '',
+    [
+      ['terrain', 'Terrain shape', 'capability', 'Rewrites the shape of the terrain (mountains, oceans, continents). E.g. Tectonic.'],
+      ['biomes', 'New biomes', 'feature'],
+      ['structures', 'Structures', 'feature', 'Adds structures, villages, dungeons.'],
+      ['caves', 'Caves', 'feature'],
+      ['dimensions', 'Dimensions', 'feature'],
+      ['worldgen-lib', 'Worldgen library', 'feature', 'Tools for other worldgen mods/datapacks (Lithostitched…).'],
+    ],
+  ],
+  [
+    'interface',
+    'Interface',
+    'category',
+    '',
+    [
+      ['minimap', 'Minimap', 'capability'],
+      ['worldmap', 'World map', 'capability'],
+      ['recipe-viewer', 'Recipe viewer', 'capability', 'JEI, REI, EMI.'],
+      ['inventory-sort', 'Inventory sorting', 'capability'],
+      ['mod-menu', 'Mod list/settings', 'capability'],
+      ['tooltips', 'Tooltips and info', 'feature', 'Shows extra information (Jade, WTHIT, tooltips…).'],
+      ['hud', 'HUD', 'feature'],
+    ],
+  ],
+  [
+    'gameplay',
+    'Gameplay',
+    'category',
+    '',
+    [
+      ['tech', 'Tech and automation', 'feature'],
+      ['magic', 'Magic', 'feature'],
+      ['storage', 'Storage', 'feature'],
+      ['mobs', 'Creatures', 'feature'],
+      ['farming', 'Farming and food', 'feature'],
+      ['building', 'Building and decoration', 'feature'],
+      ['adventure', 'Adventure and exploration', 'feature'],
+      ['qol', 'Quality of life (QoL)', 'feature'],
+    ],
+  ],
+  [
+    'visual',
+    'Visuals and audio',
+    'category',
+    '',
+    [
+      ['animations', 'Animations', 'feature'],
+      ['ambient-sound', 'Ambient sound', 'feature'],
+      ['visual-effects', 'Visual effects', 'feature'],
+    ],
+  ],
+  [
+    'traits',
+    'Traits',
+    'category',
+    'What the mod is like, not what it does.',
+    [
+      ['library', 'Library / API', 'trait', 'Does nothing on its own; other mods depend on it.'],
+      ['lightweight', 'Lightweight', 'trait'],
+      ['vanilla-plus', 'Vanilla+ style', 'trait'],
+      ['highly-configurable', 'Highly configurable', 'trait'],
+    ],
+  ],
+  ['ecosystem', 'Ecosystems', 'category', 'Addons and integrations.', [['create-addon', 'Create addon', 'ecosystem']]],
 ];
 
 export async function seedTaxonomy() {
   const now = Date.now();
-  const rows: { id: string; name: string; description: string; parent_id: string | null; kind: string; status: string; alias_of: null; created_by: null; created_at: number; updated_at: number }[] = [];
+  const rows: { id: string; name: string; description: string; parent_id: string | null; kind: string; status: string; alias_of: null; created_by: null; created_at: number; updated_at: number }[] =
+    [];
   const walk = (nodes: Seed[], parent: string | null) => {
     for (const [id, name, kind, description = '', children] of nodes) {
       rows.push({ id, name, description, parent_id: parent, kind, status: 'approved', alias_of: null, created_by: null, created_at: now, updated_at: now });
@@ -84,8 +137,27 @@ export async function seedTaxonomy() {
     }
   };
   walk(TAXONOMY, null);
-  const before = Number((await db.selectFrom('tag').select((eb) => eb.fn.countAll().as('n')).executeTakeFirst())?.n ?? 0);
-  for (const r of rows) await db.insertInto('tag').values(r).onConflict((oc) => oc.column('id').doNothing()).execute();
-  const after = Number((await db.selectFrom('tag').select((eb) => eb.fn.countAll().as('n')).executeTakeFirst())?.n ?? 0);
-  if (after > before) console.log(`[db] taxonomia: ${after - before} tag(s) nova(s)`);
+  const before = Number(
+    (
+      await db
+        .selectFrom('tag')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .executeTakeFirst()
+    )?.n ?? 0,
+  );
+  for (const r of rows)
+    await db
+      .insertInto('tag')
+      .values(r)
+      .onConflict((oc) => oc.column('id').doNothing())
+      .execute();
+  const after = Number(
+    (
+      await db
+        .selectFrom('tag')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .executeTakeFirst()
+    )?.n ?? 0,
+  );
+  if (after > before) console.log(`[db] taxonomy: ${after - before} new tag(s)`);
 }

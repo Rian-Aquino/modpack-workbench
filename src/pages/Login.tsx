@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '../i18n';
 import { Alert, Anchor, Box, Button, Center, Divider, Group, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { BrandMark } from '../components/ui';
 import { authClient, afterLoginTarget, useCurrentUser } from '../lib/auth';
 import { api } from '../lib/api';
 
-/** Rótulos dos provedores sociais. Para um provedor novo: habilite no servidor (server/src/auth.ts + .env) e adicione aqui. */
+/** Social provider labels. For a new provider: enable it on the server (server/src/auth.ts + .env) and add it here. */
 const PROVIDER_LABEL: Record<string, string> = {
   google: 'Google',
   discord: 'Discord',
@@ -14,6 +16,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 };
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const { user } = useCurrentUser();
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const [name, setName] = useState('');
@@ -52,7 +55,7 @@ export function LoginPage() {
       } else {
         const r = await authClient.requestPasswordReset({ email, redirectTo: `${window.location.origin}/#/reset-password` });
         if (r.error) setError(translate(r.error.message ?? r.error.statusText));
-        else setInfo('Se o e-mail existir, enviamos um link de redefinição. (Por enquanto o link aparece no log do servidor.)');
+        else setInfo(t('pages.login.resetSent'));
       }
     } catch (err) {
       setError(String(err));
@@ -79,22 +82,22 @@ export function LoginPage() {
 
   return (
     <AuthFrame
-      title={mode === 'signup' ? 'Crie sua conta' : mode === 'forgot' ? 'Esqueceu a senha?' : 'Bem-vindo de volta'}
-      description={mode === 'forgot' ? 'Mandamos um link para você criar uma senha nova.' : 'A conta guarda seus modpacks e permite votar e propor tags.'}
+      title={mode === 'signup' ? t('pages.login.titleSignup') : mode === 'forgot' ? t('pages.login.titleForgot') : t('pages.login.titleSignin')}
+      description={mode === 'forgot' ? t('pages.login.descForgot') : t('pages.login.desc')}
     >
       <Paper withBorder p="xl" shadow="xl" component="form" onSubmit={submit}>
         <Stack>
-          {mode === 'signup' && <TextInput label="Nome" value={name} onChange={(e) => setName(e.currentTarget.value)} autoComplete="name" />}
-          <TextInput label="E-mail" type="email" required value={email} onChange={(e) => setEmail(e.currentTarget.value)} autoComplete="email" />
+          {mode === 'signup' && <TextInput label={t('pages.login.name')} value={name} onChange={(e) => setName(e.currentTarget.value)} autoComplete="name" />}
+          <TextInput label={t('pages.login.email')} type="email" required value={email} onChange={(e) => setEmail(e.currentTarget.value)} autoComplete="email" />
           {mode !== 'forgot' && (
             <PasswordInput
-              label="Senha"
+              label={t('pages.login.password')}
               required
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.currentTarget.value)}
               autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              description={mode === 'signup' ? 'Mínimo de 8 caracteres.' : undefined}
+              description={mode === 'signup' ? t('pages.login.passwordHint') : undefined}
             />
           )}
           {error && (
@@ -108,25 +111,25 @@ export function LoginPage() {
             </Alert>
           )}
           <Button type="submit" loading={busy} fullWidth>
-            {mode === 'signup' ? 'Criar conta' : mode === 'forgot' ? 'Enviar link' : 'Entrar'}
+            {mode === 'signup' ? t('pages.login.createAccount') : mode === 'forgot' ? t('pages.login.sendLink') : t('pages.login.signIn')}
           </Button>
           <Group justify="space-between">
             {mode === 'signin' ? (
               <>
-                {linkTo('signup', 'Criar conta')}
-                {linkTo('forgot', 'Esqueci a senha')}
+                {linkTo('signup', t('pages.login.createAccount'))}
+                {linkTo('forgot', t('pages.login.forgot'))}
               </>
             ) : (
-              linkTo('signin', '← Já tenho conta')
+              linkTo('signin', t('pages.login.haveAccount'))
             )}
           </Group>
 
           {providers && providers.length > 0 && mode !== 'forgot' && (
             <>
-              <Divider label="ou" labelPosition="center" />
+              <Divider label={t('pages.login.or')} labelPosition="center" />
               {providers.map((p) => (
                 <Button key={p} type="button" variant="default" fullWidth onClick={() => social(p)}>
-                  Continuar com {PROVIDER_LABEL[p] ?? p}
+                  {t('pages.login.continueWith', { provider: PROVIDER_LABEL[p] ?? p })}
                 </Button>
               ))}
             </>
@@ -138,25 +141,34 @@ export function LoginPage() {
 }
 
 export function ResetPasswordPage() {
+  const { t } = useTranslation();
   const token = new URLSearchParams(window.location.search).get('token') ?? new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('token');
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState('');
   return (
-    <AuthFrame title="Nova senha" description="Escolha uma senha com pelo menos 8 caracteres.">
+    <AuthFrame title={t('pages.login.newPasswordTitle')} description={t('pages.login.newPasswordDesc')}>
       <Paper
         withBorder
         p="xl"
         component="form"
         onSubmit={async (e: React.FormEvent) => {
           e.preventDefault();
-          if (!token) return setMsg('Link inválido.');
+          if (!token) return setMsg(t('pages.login.invalidLink'));
           const r = await authClient.resetPassword({ newPassword: password, token });
-          setMsg(r.error ? translate(r.error.message ?? '') : 'Senha alterada. Faça login.');
+          setMsg(r.error ? translate(r.error.message ?? '') : t('pages.login.passwordChanged'));
         }}
       >
         <Stack>
-          <PasswordInput label="Nova senha" description="Mínimo de 8 caracteres." minLength={8} required value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoComplete="new-password" />
-          <Button type="submit">Salvar</Button>
+          <PasswordInput
+            label={t('pages.login.newPassword')}
+            description={t('pages.login.passwordHint')}
+            minLength={8}
+            required
+            value={password}
+            onChange={(e) => setPassword(e.currentTarget.value)}
+            autoComplete="new-password"
+          />
+          <Button type="submit">{t('common.save')}</Button>
           {msg && <Text size="sm">{msg}</Text>}
         </Stack>
       </Paper>
@@ -164,16 +176,17 @@ export function ResetPasswordPage() {
   );
 }
 
+/** Better Auth answers in English; map the common errors to our own (translatable) wording. */
 function translate(msg: string) {
   const m = msg.toLowerCase();
-  if (m.includes('invalid email or password')) return 'E-mail ou senha incorretos.';
-  if (m.includes('already exists')) return 'Já existe uma conta com esse e-mail.';
-  if (m.includes('password too short')) return 'Senha muito curta (mínimo 8 caracteres).';
-  if (m.includes('invalid email')) return 'E-mail inválido.';
+  if (m.includes('invalid email or password')) return i18n.t('pages.login.errors.wrongCredentials');
+  if (m.includes('already exists')) return i18n.t('pages.login.errors.exists');
+  if (m.includes('password too short')) return i18n.t('pages.login.errors.tooShort');
+  if (m.includes('invalid email')) return i18n.t('pages.login.errors.invalidEmail');
   return msg;
 }
 
-/** Moldura centralizada das telas de conta. */
+/** Centered frame for the account screens. */
 function AuthFrame({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
     <Center mih="calc(100vh - 56px)" px="md" py="xl">

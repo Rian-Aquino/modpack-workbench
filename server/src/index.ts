@@ -9,7 +9,7 @@ import { migrateApp } from './db.ts';
 import { seedTaxonomy } from './seed.ts';
 import { api } from './routes.ts';
 
-console.log(`[server] iniciando (porta ${env.port}, banco ${env.databasePath})…`);
+console.log(`[server] starting (port ${env.port}, database ${env.databasePath})…`);
 await migrateAuth();
 await migrateApp();
 await seedTaxonomy();
@@ -18,17 +18,17 @@ const app = new Hono();
 app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));
 app.route('/api', api);
 
-// Em produção o próprio servidor entrega o site compilado (npm run build → dist/)
+// In production the server itself serves the built site (npm run build → dist/)
 const dist = resolve(import.meta.dirname, '../../dist');
 if (env.production && existsSync(dist)) {
   const root = './dist';
   app.use('/*', serveStatic({ root }));
   app.get('*', serveStatic({ path: `${root}/index.html` }));
 } else {
-  // Em desenvolvimento o site roda no Vite: quem abrir a porta da API vai para lá
+  // In development the site runs on Vite: whoever opens the API port is sent there
   app.get('*', (c) => (c.req.path.startsWith('/api') ? c.notFound() : c.redirect(env.baseUrl + c.req.path)));
 }
 
 serve({ fetch: app.fetch, port: env.port }, (info) => {
-  console.log(`[server] ouvindo em http://localhost:${info.port} (site: ${env.baseUrl})`);
+  console.log(`[server] listening on http://localhost:${info.port} (site: ${env.baseUrl})`);
 });

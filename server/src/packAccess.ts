@@ -2,8 +2,8 @@ import { db } from './db.ts';
 import type { PackRole } from '../../shared/mods.ts';
 
 /**
- * Quem pode mexer num pack: o dono (pack.user_id) faz tudo; editores (pack_member) mexem no rascunho, mandam pela
- * instância e publicam versões. Só o dono apaga o pack, troca o link secreto e cuida dos editores.
+ * Who can touch a pack: the owner (pack.user_id) does everything; editors (pack_member) change the draft, push from
+ * their instance and publish versions. Only the owner deletes the pack, changes the secret link and manages editors.
  */
 export async function packRole(pack: { id: string; user_id: string }, userId: string): Promise<PackRole | null> {
   if (pack.user_id === userId) return 'owner';
@@ -11,7 +11,7 @@ export async function packRole(pack: { id: string; user_id: string }, userId: st
   return m ? 'editor' : null;
 }
 
-/** Nomes dos usuários (para mostrar dono, editores e atividade). */
+/** User names (to show the owner, editors and activity). */
 export async function userNames(ids: string[]) {
   if (!ids.length) return new Map<string, string>();
   const rows = await db
@@ -22,5 +22,5 @@ export async function userNames(ids: string[]) {
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-/** Ações do registro que mudam o rascunho (para avisar o editor de mudanças dos outros). */
+/** Log actions that change the draft (to tell an editor about the others' changes). */
 export const DRAFT_ACTIONS = ['pack.edit', 'pack.dev_push', 'pack.own_mod', 'pack.restore'];

@@ -4,9 +4,9 @@ import { env } from './env.ts';
 import { sqlite } from './db.ts';
 
 /**
- * Provedores de login social. Para habilitar um, defina <NOME>_CLIENT_ID e <NOME>_CLIENT_SECRET
- * no server/.env. Para suportar um provedor novo do Better Auth (ex.: twitch, gitlab), basta
- * acrescentar o nome nesta lista e um rótulo/ícone em src/pages/Login.tsx.
+ * Social login providers. To enable one, set <NAME>_CLIENT_ID and <NAME>_CLIENT_SECRET
+ * in server/.env. To support a new Better Auth provider (e.g. twitch, gitlab), just
+ * add its name to this list and a label/icon in src/pages/Login.tsx.
  */
 export const SUPPORTED_SOCIAL = ['google', 'discord', 'github', 'microsoft'] as const;
 
@@ -33,14 +33,14 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    // Sem servidor de e-mail ainda: o link de redefinição aparece no log do servidor.
+    // No e-mail server yet: the reset link shows up in the server log.
     sendResetPassword: async ({ user, url }) => {
-      console.log(`[auth] redefinição de senha para ${user.email}: ${url}`);
+      console.log(`[auth] password reset for ${user.email}: ${url}`);
     },
   },
   socialProviders: socialProviders(),
   account: {
-    // mesmo e-mail via Google e via senha = mesma conta
+    // same e-mail via Google and via password = same account
     accountLinking: { enabled: true, trustedProviders: [...SUPPORTED_SOCIAL] },
   },
   user: {
@@ -65,7 +65,7 @@ export async function migrateAuth() {
   const { runMigrations, toBeCreated, toBeAdded } = await getMigrations(auth.options);
   if (toBeCreated.length || toBeAdded.length) {
     await runMigrations();
-    console.log(`[db] tabelas de autenticação atualizadas (${[...toBeCreated, ...toBeAdded].map((t) => t.table).join(', ')})`);
+    console.log(`[db] authentication tables updated (${[...toBeCreated, ...toBeAdded].map((t) => t.table).join(', ')})`);
   }
 }
 

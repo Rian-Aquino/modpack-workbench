@@ -1,4 +1,4 @@
-/** Versões publicadas de um modpack: retratos imutáveis da lista de mods, servidos aos launchers. */
+/** Published versions of a modpack: immutable snapshots of the mod list, served to launchers. */
 
 import type { Loader, VersionFile } from './mods.ts';
 import { diffFiles, filesDiffSize, type FilesDiff, type PackFile } from './packFiles.ts';
@@ -7,9 +7,7 @@ import type { OwnDelivery } from './ownMods.ts';
 
 export type VersionChannel = 'stable' | 'test';
 export const CHANNELS: VersionChannel[] = ['stable', 'test'];
-export const CHANNEL_LABEL: Record<VersionChannel, string> = { stable: 'Estável', test: 'Teste' };
-
-/** Um mod dentro de uma versão publicada, com tudo o que o launcher precisa para baixá-lo. */
+/** A mod inside a published version, with everything the launcher needs to download it. */
 export interface PackVersionMod {
   modId: string;
   projectId: string;
@@ -17,43 +15,43 @@ export interface PackVersionMod {
   name: string;
   versionId: string;
   versionNumber: string;
-  /** Onde vai: cliente, servidor ou os dois (sem informação da plataforma = os dois) */
+  /** Where it goes: client, server or both (no information from the platform = both) */
   side: 'client' | 'server' | 'both';
   /**
-   * Mods do CurseForge guardam só o nome do arquivo e o sha1 (`url` vazio, `size` 0): os termos da API não deixam
-   * guardar o resto. O servidor preenche `url`, `size` e, quando o autor não permite download por outros apps,
-   * `manualUrl` (com `url` vazio) na hora de montar o manifesto.
+   * CurseForge mods store only the file name and the sha1 (empty `url`, `size` 0): the API terms don't allow
+   * storing the rest. The server fills in `url`, `size` and, when the author doesn't allow downloads by other apps,
+   * `manualUrl` (with an empty `url`) when it builds the manifest.
    */
   file: { url: string; filename: string; size: number; sha1: string; sha512?: string; manualUrl?: string };
   /**
-   * Mod próprio (fora das plataformas) e como chega ao jogador. `versionId` é o sha512 do .jar. Nos que vão pelo
-   * servidor, `file.url` fica vazio e o link é montado com o manifesto.
+   * Custom mod (outside the platforms) and how it reaches the player. `versionId` is the .jar's sha512. For the
+   * ones delivered through the server, `file.url` is empty and the link is built with the manifest.
    */
   own?: OwnDelivery;
-  /** ID do mod lido do .jar (mods próprios) */
+  /** Mod ID read from the .jar (custom mods) */
   ownKey?: string;
 }
 
-/** O arquivo dá para entregar pelo Workbench Sync? (link direto ou página para baixar à mão, e um hash para conferir) */
+/** Can Workbench Sync deliver the file? (direct link or a page to download by hand, and a hash to verify) */
 export const deliverableFile = (f?: VersionFile | null): f is VersionFile => !!f && !!(f.url || f.manualUrl) && !!(f.sha512 || f.sha1);
 
 export interface PackVersion {
   id: string;
   packId: string;
-  /** Número escolhido pelo dev (ex.: 1.4.0), único dentro do pack */
+  /** Number chosen by the dev (e.g. 1.4.0), unique within the pack */
   number: string;
   channel: VersionChannel;
-  /** Notas escritas pelo dev; a lista de mudanças é calculada comparando com a versão anterior */
+  /** Notes written by the dev; the change list is computed by comparing with the previous version */
   notes: string;
-  /** Nome do pack no momento da publicação */
+  /** Pack name at publishing time */
   name: string;
   mcVersion: string;
   loader: Loader;
   loaderVersion: string;
   mods: PackVersionMod[];
-  /** Configs e arquivos extras (versões antigas: vazio) */
+  /** Configs and extra files (old versions: empty) */
   files: PackFile[];
-  /** Recomendações para a instância (memória, argumentos Java) */
+  /** Recommendations for the instance (memory, Java arguments) */
   instance: InstanceSettings;
   createdAt: number;
 }
@@ -62,14 +60,14 @@ export interface PublishRequest {
   number: string;
   channel: VersionChannel;
   notes: string;
-  /** modId -> versionId escolhido para cada mod do pack */
+  /** modId -> versionId chosen for each mod of the pack */
   versions: Record<string, string>;
 }
 
 export const MAX_NOTES = 5000;
 export const MAX_NUMBER = 40;
 
-/** O que basta para comparar duas versões (uma publicada, ou o rascunho atual do pack). */
+/** What is enough to compare two versions (a published one, or the pack's current draft). */
 export interface VersionSnapshot {
   mcVersion: string;
   loader: string;
@@ -83,13 +81,13 @@ export interface VersionDiff {
   added: { modId: string; name: string; versionNumber: string }[];
   removed: { modId: string; name: string; versionNumber: string }[];
   updated: { modId: string; name: string; from: string; to: string }[];
-  /** [antes, depois] quando mudou */
+  /** [before, after] when it changed */
   mc?: [string, string];
   loader?: [string, string];
   loaderVersion?: [string, string];
-  /** Configs e arquivos extras (só quando algum mudou) */
+  /** Configs and extra files (only when one changed) */
   files?: FilesDiff;
-  /** [antes, depois] das recomendações para a instância, quando mudaram */
+  /** [before, after] of the instance recommendations, when they changed */
   instance?: [InstanceSettings, InstanceSettings];
 }
 
@@ -126,9 +124,7 @@ export const diffSize = (d: VersionDiff) =>
   d.added.length + d.removed.length + d.updated.length + (d.mc ? 1 : 0) + (d.loader ? 1 : 0) + (d.loaderVersion ? 1 : 0) + filesDiffSize(d.files) + (d.instance ? 1 : 0);
 
 export type Bump = 'patch' | 'minor' | 'major';
-export const BUMP_LABEL: Record<Bump, string> = { patch: 'Correção', minor: 'Novidade', major: 'Grande mudança' };
-
-/** Próximo número a partir do último (1.2.3 → 1.2.4 / 1.3.0 / 2.0.0). Sem versão anterior: 1.0.0. */
+/** Next number from the last one (1.2.3 → 1.2.4 / 1.3.0 / 2.0.0). With no previous version: 1.0.0. */
 export function suggestNumber(last: string | undefined, bump: Bump): string {
   if (!last) return '1.0.0';
   const m = last.match(/^v?(\d+)\.(\d+)(?:\.(\d+))?/);
@@ -139,7 +135,7 @@ export function suggestNumber(last: string | undefined, bump: Bump): string {
   return `${maj}.${min}.${pat + 1}`;
 }
 
-/** Sugere o tipo de mudança: mods saíram ou MC/loader mudou → grande; mods novos → novidade; senão correção. */
+/** Suggests the kind of change: mods removed or MC/loader changed → major; new mods → minor; otherwise patch. */
 export function suggestBump(d: VersionDiff): Bump {
   if (d.mc || d.loader || d.removed.length) return 'major';
   if (d.added.length) return 'minor';

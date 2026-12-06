@@ -4,8 +4,8 @@ import { createStore } from './store';
 import type { ModInfo, ModSearchParams, ModSearchResult, ModVersion } from './types';
 
 /**
- * Cache dos mods vindos do servidor. O catálogo mora no servidor; aqui só guardamos
- * o que as telas já pediram nesta sessão.
+ * Cache of the mods coming from the server. The catalog lives on the server; here we only keep
+ * what the screens already asked for in this session.
  */
 
 const store = createStore();
@@ -39,14 +39,14 @@ async function fetchMods(ids: string[]) {
       part.filter((id) => !got.has(id)).forEach((id) => unknown.add(id));
     }
   } catch {
-    // servidor fora do ar: tenta de novo na próxima vez que a tela pedir
+    // server down: try again the next time a screen asks
   } finally {
     need.forEach((id) => loading.delete(id));
     store.bump();
   }
 }
 
-/** Dados dos mods informados (busca no servidor o que faltar). */
+/** Data of the given mods (fetches what is missing from the server). */
 export function useMods(ids: string[]): Map<string, ModInfo> {
   const v = store.useVersion();
   const key = ids.join(',');
@@ -84,7 +84,7 @@ async function syncDeps(ids: string[]) {
   }
 }
 
-/** Garante que o servidor baixou as dependências dos mods (atualiza `depSummary` no cache). */
+/** Makes sure the server has downloaded the mods' dependencies (updates `depSummary` in the cache). */
 export function useSyncDeps(ids: string[]) {
   const v = store.useVersion();
   const key = ids.join(',');
@@ -97,7 +97,7 @@ export function useSyncDeps(ids: string[]) {
   return useMemo(() => ids.filter((id) => syncingDeps.has(id)).length, [key, v]);
 }
 
-/** Dependências de um mod (baixa se preciso). */
+/** Dependencies of a mod (downloads them if needed). */
 export function useModDeps(id: string) {
   const v = store.useVersion();
   const loading = useSyncDeps([id]) > 0;
@@ -105,7 +105,7 @@ export function useModDeps(id: string) {
   return useMemo(() => ({ loading, deps: mods.get(id)?.depSummary ?? [] }), [id, v, loading]);
 }
 
-// ---------------- versões ----------------
+// ---------------- versions ----------------
 
 const versions = new Map<string, ModVersion[]>(); // `${loader}|${modId}`
 const versionsLoading = new Set<string>();
@@ -116,7 +116,7 @@ async function fetchVersions(ids: string[], loader: string) {
   need.forEach((id) => versionsLoading.add(`${loader}|${id}`));
   store.bump();
   try {
-    // o servidor baixa as versões da plataforma quando precisa: lotes menores respondem mais rápido
+    // the server downloads versions from the platform when needed: smaller batches answer faster
     for (let i = 0; i < need.length; i += 40) {
       const part = need.slice(i, i + 40);
       const r = await api<{ mods: ModInfo[]; versions: Record<string, ModVersion[]> }>('/mods/get', { body: { ids: part, versions: true, loader } });
@@ -125,14 +125,14 @@ async function fetchVersions(ids: string[], loader: string) {
       store.bump();
     }
   } catch {
-    // deixa sem cache para tentar de novo
+    // leave it uncached to try again
   } finally {
     need.forEach((id) => versionsLoading.delete(`${loader}|${id}`));
     store.bump();
   }
 }
 
-/** Versões dos mods para o loader (o servidor baixa do Modrinth/CurseForge se precisar). */
+/** Versions of the mods for the loader (the server downloads them from Modrinth/CurseForge if needed). */
 export function useModVersions(ids: string[], loader: string) {
   const v = store.useVersion();
   const key = `${loader}:${ids.join(',')}`;
@@ -153,15 +153,15 @@ export function useModVersions(ids: string[], loader: string) {
   }, [key, v]);
 }
 
-/** Descarta as versões em cache e pede de novo. */
+/** Drops the cached versions and asks again. */
 export function reloadVersions(ids: string[], loader: string) {
   for (const id of ids) versions.delete(`${loader}|${id}`);
   void fetchVersions(ids, loader);
 }
 
-// ---------------- versões pelo ID ----------------
+// ---------------- versions by ID ----------------
 
-const byId = new Map<string, ModVersion | null>(); // null = não encontrada
+const byId = new Map<string, ModVersion | null>(); // null = not found
 const byIdLoading = new Set<string>();
 
 async function fetchVersionsById(ids: string[]) {
@@ -172,14 +172,14 @@ async function fetchVersionsById(ids: string[]) {
     const list = await api<ModVersion[]>('/mods/versions', { body: { ids: need } });
     for (const id of need) byId.set(id, list.find((v) => v.id === id) ?? null);
   } catch {
-    // tenta de novo na próxima vez
+    // try again next time
   } finally {
     need.forEach((id) => byIdLoading.delete(id));
     store.bump();
   }
 }
 
-/** Versões específicas (ex.: a versão exata que uma camada de tradução exige de outro mod). */
+/** Specific versions (e.g. the exact version a translation layer requires from another mod). */
 export function useVersionsById(ids: string[]) {
   const v = store.useVersion();
   const key = [...ids].sort().join(',');
@@ -198,7 +198,7 @@ export function useVersionsById(ids: string[]) {
   }, [key, v]);
 }
 
-// ---------------- versões do Minecraft ----------------
+// ---------------- Minecraft versions ----------------
 
 let gameVersions: string[] | null = null;
 export function useGameVersions() {
@@ -212,18 +212,18 @@ export function useGameVersions() {
   return list;
 }
 
-// ---------------- fontes disponíveis ----------------
+// ---------------- available sources ----------------
 
 export interface CurseforgeConfig {
-  /** O servidor tem a chave da API */
+  /** The server has the API key */
   enabled: boolean;
-  /** Busca por texto ligada (sem ela, os mods entram pelo ID do projeto) */
+  /** Text search enabled (without it, mods are added by project ID) */
   search: boolean;
 }
 
 let curseforgeConfig: Promise<CurseforgeConfig> | null = null;
 
-/** O que o servidor permite fazer com o CurseForge (null enquanto carrega). */
+/** What the server allows with CurseForge (null while loading). */
 export function useCurseforgeConfig() {
   const [config, setConfig] = useState<CurseforgeConfig | null>(null);
   useEffect(() => {
@@ -244,8 +244,8 @@ export function useCurseforgeConfig() {
 }
 
 /**
- * Lê o ID do projeto do CurseForge no que o usuário colou: o número (ex.: 245755) ou um link com ele
- * (…/projects/245755). Links com o nome do mod (…/mc-mods/waystones) não têm o ID.
+ * Reads the CurseForge project ID from what the user pasted: the number (e.g. 245755) or a link with it
+ * (…/projects/245755). Links with the mod's name (…/mc-mods/waystones) don't carry the ID.
  */
 export function parseCurseforgeId(input: string): number | 'slug-link' | null {
   const s = input.trim();
@@ -256,7 +256,7 @@ export function parseCurseforgeId(input: string): number | 'slug-link' | null {
   return null;
 }
 
-/** Um mod do CurseForge pelo ID do projeto (undefined se não existe ou não é mod de Minecraft). */
+/** A CurseForge mod by project ID (undefined if it doesn't exist or isn't a Minecraft mod). */
 export async function lookupCurseforgeMod(projectId: number): Promise<ModInfo | undefined> {
   const { mods: list } = await api<{ mods: ModInfo[] }>('/mods/get', { body: { ids: [`cf-${projectId}`] } });
   prime(list);

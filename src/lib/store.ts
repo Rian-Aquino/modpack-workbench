@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/** Contador de versão + listeners: cada módulo de cache usa um para avisar as telas que algo mudou. */
+/** Version counter + listeners: each cache module uses one to tell screens that something changed. */
 export function createStore() {
   let version = 0;
   const listeners = new Set<() => void>();

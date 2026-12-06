@@ -20,10 +20,10 @@ import {
 } from '../../shared/mods.ts';
 
 /**
- * Catálogo do servidor: os mods entram aqui conforme são buscados, abertos, votados ou postos num pack.
- * Os dados do Modrinth (`mr-…`) ficam no banco e são renovados quando ficam velhos. Os do CurseForge (`cf-…`)
- * não: os termos da API proíbem guardá-los, então o banco tem só o ID (para votos e relações) e o resto vem
- * da API na hora, com um cache curto só na memória (veja "CurseForge" abaixo).
+ * Server catalog: mods come in here as they are searched, opened, voted on or added to a pack.
+ * Modrinth data (`mr-…`) stays in the database and is refreshed when it gets stale. CurseForge data (`cf-…`)
+ * doesn't: the API terms forbid storing it, so the database only has the ID (for votes and relations) and the rest comes
+ * from the API on demand, with a short in-memory cache (see "CurseForge" below).
  */
 
 const PROJECT_MAX_AGE = 24 * 3600_000;
@@ -139,7 +139,7 @@ async function upsertHit(h: MrSearchHit) {
 
 // ---------------- CurseForge ----------------
 
-/** O CurseForge marca alguns arquivos com "Client"/"Server"; sem essa marca, o lado fica "não informado". */
+/** CurseForge marks some files with "Client"/"Server"; without that mark, the side is "not stated". */
 function cfSides(files: CfFile[]): { client: SideSupport; server: SideSupport } {
   const marked = files.map((f) => ({ c: f.gameVersions.includes('Client'), s: f.gameVersions.includes('Server') })).filter((e) => e.c || e.s);
   if (!marked.length) return { client: 'unknown', server: 'unknown' };
@@ -148,13 +148,13 @@ function cfSides(files: CfFile[]): { client: SideSupport; server: SideSupport } 
 
 const cfUrl = (m: CfMod) => m.links?.websiteUrl || `https://www.curseforge.com/minecraft/mc-mods/${m.slug}`;
 
-/** Tempo que os dados do CurseForge ficam na memória do servidor (nunca no banco). */
+/** How long CurseForge data stays in the server's memory (never in the database). */
 const CF_MEMORY_TTL = 10 * 60_000;
 const cfModMemory = new Map<string, { mod: ModInfo; at: number }>();
 const cfVersionMemory = new Map<string, { versions: ModVersion[]; summary: DepSummary[]; at: number }>();
 const fresh = (e: { at: number } | undefined): e is { at: number } => !!e && Date.now() - e.at < CF_MEMORY_TTL;
 
-// limpa o que venceu, para a memória não crescer sem fim
+// clears what expired, so memory doesn't grow forever
 setInterval(() => {
   for (const m of [cfModMemory, cfVersionMemory] as Map<string, { at: number }>[]) for (const [k, e] of m) if (!fresh(e)) m.delete(k);
 }, CF_MEMORY_TTL).unref();
@@ -181,7 +181,7 @@ function cfToModInfo(m: CfMod): ModInfo {
   };
 }
 
-/** Junta ao mod o que já se sabe das versões (resumo de dependências), se ainda estiver na memória. */
+/** Adds to the mod what is already known about its versions (dependency summary), if still in memory. */
 function withCfVersions(m: ModInfo): ModInfo {
   const v = cfVersionMemory.get(m.id);
   return fresh(v) ? { ...m, versionsSyncedAt: v.at, depSummary: v.summary } : m;
@@ -196,7 +196,7 @@ function rememberCfMods(mods: CfMod[]) {
   });
 }
 
-/** Mods do CurseForge pelo ID (`cf-…`), da memória ou da API. Os que a API não conhece são omitidos. */
+/** CurseForge mods by ID (`cf-…`), from memory or from the API. Those the API doesn't know are left out. */
 async function cfMods(ids: string[]): Promise<Map<string, ModInfo>> {
   const out = new Map<string, ModInfo>();
   const need: string[] = [];
@@ -209,15 +209,15 @@ async function cfMods(ids: string[]): Promise<Map<string, ModInfo>> {
     try {
       for (const m of rememberCfMods(await curseforge.mods(need.map((id) => Number(id.slice(3)))))) out.set(m.id, m);
     } catch (e) {
-      console.warn('[mods] falha ao buscar mods do CurseForge:', (e as Error).message);
-      // fora do ar: usa o que ainda estiver na memória, mesmo vencido
+      console.warn('[mods] failed to fetch CurseForge mods:', (e as Error).message);
+      // down: uses what is still in memory, even if expired
       for (const id of need) if (cfModMemory.has(id)) out.set(id, withCfVersions(cfModMemory.get(id)!.mod));
     }
   }
   return out;
 }
 
-/** Linha só com o ID, para votos e relações apontarem para o mod (nenhum dado do CurseForge vai para o banco). */
+/** Row with just the ID, so votes and relations can point to the mod (no CurseForge data goes to the database). */
 async function ensureCfRow(id: string) {
   await db
     .insertInto('mod')
@@ -247,7 +247,7 @@ async function ensureCfRow(id: string) {
 
 const CF_DEP: Record<number, DepType> = { 1: 'embedded', 2: 'optional', 3: 'required', 5: 'incompatible', 6: 'embedded' };
 
-/** O CurseForge manda o link com o nome do arquivo cru (espaços etc.). */
+/** CurseForge sends the link with the raw file name (spaces etc.). */
 function safeUrl(u: string) {
   try {
     return encodeURI(decodeURI(u));
@@ -272,13 +272,13 @@ function convertCfFile(f: CfFile, modUrl: string): ModVersion {
       filename: f.fileName,
       size: f.fileLength,
       sha1: f.hashes.find((h) => h.algo === 1)?.value?.toLowerCase(),
-      // o autor não permite download por outros apps: o jogador baixa pela página
+      // the author doesn't allow downloads by other apps: the player downloads from the page
       manualUrl: url ? undefined : `${modUrl}/download/${f.id}`,
     },
   };
 }
 
-/** Devolve os mods pedidos, buscando no Modrinth/CurseForge os que faltam (ou estão velhos). IDs desconhecidos são omitidos. */
+/** Returns the requested mods, fetching from Modrinth/CurseForge the ones missing (or stale). Unknown IDs are left out. */
 export async function getMods(ids: string[]): Promise<ModInfo[]> {
   const unique = [...new Set(ids)];
   if (!unique.length) return [];
@@ -302,15 +302,15 @@ export async function getMods(ids: string[]): Promise<ModInfo[]> {
     try {
       for (const p of await modrinth.projects(stale.map((id) => id.slice(3)))) await upsertProject(p);
     } catch (e) {
-      // fora do ar: segue com o que já temos
-      console.warn('[mods] falha ao buscar projetos do Modrinth:', (e as Error).message);
+      // down: goes on with what we already have
+      console.warn('[mods] failed to fetch Modrinth projects:', (e as Error).message);
     }
     await load(stale);
   }
   return unique.flatMap((id) => (rows.has(id) ? [rowToMod(rows.get(id)!)] : cf.has(id) ? [cf.get(id)!] : []));
 }
 
-/** Garante que o mod existe no banco (para votos e relações). */
+/** Makes sure the mod exists in the database (for votes and relations). */
 export async function ensureMod(id: string): Promise<ModInfo | undefined> {
   const m = (await getMods([id]))[0];
   if (m?.source === 'curseforge') await ensureCfRow(m.id);
@@ -334,7 +334,7 @@ function convertVersion(v: MrVersion): ModVersion {
 
 const DEP_RANK: Record<DepType, number> = { required: 0, incompatible: 1, optional: 2, embedded: 3 };
 
-/** Para cada loader pega a versão mais nova e junta as dependências (a mais "forte" vence). */
+/** For each loader takes the newest version and merges the dependencies (the "strongest" wins). */
 function summarizeDeps(versions: ModVersion[]): DepSummary[] {
   const newestByLoader = new Map<string, ModVersion>();
   for (const v of versions)
@@ -361,7 +361,7 @@ const syncing = new Map<string, Promise<void>>();
 
 async function modrinthVersions(modId: string) {
   const versions = (await modrinth.versions(modId.slice(3))).map(convertVersion);
-  // dependências que só informam version_id: descobre o projeto
+  // dependencies that only give a version_id: finds out the project
   const orphan = [...new Set(versions.flatMap((v) => v.deps.filter((d) => !d.projectId && d.versionId).map((d) => d.versionId!)))];
   if (orphan.length) {
     const map = new Map<string, string>();
@@ -371,7 +371,7 @@ async function modrinthVersions(modId: string) {
   return versions;
 }
 
-/** Versões de um mod do CurseForge: da memória ou da API (nunca do banco). */
+/** Versions of a CurseForge mod: from memory or from the API (never from the database). */
 async function cfVersions(modId: string) {
   const e = cfVersionMemory.get(modId);
   if (fresh(e)) return e;
@@ -379,7 +379,7 @@ async function cfVersions(modId: string) {
   if (!p) {
     p = (async () => {
       const mod = (await cfMods([modId])).get(modId);
-      if (!mod) throw new Error('mod não encontrado no CurseForge');
+      if (!mod) throw new Error('mod not found on CurseForge');
       const files = await curseforge.files(Number(modId.slice(3)));
       const versions = files
         .filter((f) => f.isAvailable !== false && !f.isServerPack)
@@ -387,7 +387,7 @@ async function cfVersions(modId: string) {
         .sort((a, b) => b.datePublished.localeCompare(a.datePublished));
       const summary = summarizeDeps(versions);
       cfVersionMemory.set(modId, { versions, summary, at: Date.now() });
-      // dependências também (nome e ícone para os avisos e o grafo)
+      // dependencies too (name and icon for the warnings and the graph)
       await getMods(summary.map((d) => depModId(d)!));
     })().finally(() => syncing.delete(modId));
     syncing.set(modId, p);
@@ -413,11 +413,11 @@ async function syncOne(modId: string) {
       .where('id', '=', modId)
       .execute();
   });
-  // dependências também entram no catálogo (nome e ícone para os avisos e o grafo)
+  // dependencies also go into the catalog (name and icon for the warnings and the graph)
   await getMods(summary.map((d) => depModId(d)!));
 }
 
-/** Baixa (ou renova) as versões dos mods informados. Falhas individuais são ignoradas. */
+/** Downloads (or refreshes) the versions of the given mods. Individual failures are ignored. */
 export async function syncVersions(modIds: string[]) {
   const mods = await getMods(modIds.filter((id) => id.startsWith('mr-')));
   const stale = mods.filter((m) => !m.versionsSyncedAt || Date.now() - m.versionsSyncedAt > VERSIONS_MAX_AGE);
@@ -427,17 +427,17 @@ export async function syncVersions(modIds: string[]) {
       let p = syncing.get(m.id);
       if (!p) {
         p = syncOne(m.id)
-          .catch((e) => console.warn(`[mods] versões de ${m.name}:`, (e as Error).message))
+          .catch((e) => console.warn(`[mods] versions of ${m.name}:`, (e as Error).message))
           .finally(() => syncing.delete(m.id));
         syncing.set(m.id, p);
       }
       return p;
     }),
-    ...cfIds.map((id) => cfVersions(id).catch((e) => console.warn(`[mods] versões de ${id}:`, (e as Error).message))),
+    ...cfIds.map((id) => cfVersions(id).catch((e) => console.warn(`[mods] versions of ${id}:`, (e as Error).message))),
   ]);
 }
 
-/** Versões dos mods, filtradas pelo loader se informado (um ou vários, separados por vírgula). */
+/** Versions of the mods, filtered by loader if given (one or several, comma-separated). */
 export async function getVersions(modIds: string[], loader?: string): Promise<Record<string, ModVersion[]>> {
   const out: Record<string, ModVersion[]> = {};
   const loaders = loader ? loader.split(',').filter(Boolean) : [];
@@ -464,26 +464,26 @@ export async function getVersions(modIds: string[], loader?: string): Promise<Re
   return out;
 }
 
-// ---------------- identificar .jar (modo desenvolvedor do Workbench Sync) ----------------
+// ---------------- identifying .jar files (Workbench Sync developer mode) ----------------
 
-/** Um .jar da pasta mods/ de uma instância, com os hashes que o Workbench Sync calcula. */
+/** A .jar from an instance's mods/ folder, with the hashes Workbench Sync computes. */
 export interface LocalJar {
   name: string;
   size: number;
   sha1: string;
   sha512: string;
-  /** Impressão digital do CurseForge (murmur2 sem espaços em branco) */
+  /** CurseForge fingerprint (murmur2 without whitespace) */
   fingerprint: number;
 }
 
-/** O que cada plataforma diz que o .jar é (a versão exata). */
+/** What each platform says the .jar is (the exact version). */
 export interface IdentifiedJar {
   jar: LocalJar;
   modrinth?: ModVersion;
   curseforge?: ModVersion;
 }
 
-/** Pergunta ao Modrinth (pelo sha512) e ao CurseForge (pela impressão digital) que mod e versão é cada .jar. */
+/** Asks Modrinth (by sha512) and CurseForge (by fingerprint) which mod and version each .jar is. */
 export async function identifyJars(jars: LocalJar[]): Promise<IdentifiedJar[]> {
   const [mr, cf] = await Promise.all([
     modrinth.versionFiles(
@@ -497,14 +497,14 @@ export async function identifyJars(jars: LocalJar[]): Promise<IdentifiedJar[]> {
   return jars.map((jar) => {
     const v = mr[jar.sha512];
     const f = cf.get(jar.fingerprint);
-    // a versão do Modrinth pode ter vários arquivos: vale o que bate com o .jar
+    // a Modrinth version may have several files: the one matching the .jar counts
     const mrFile = v?.files.find((x) => x.hashes.sha512 === jar.sha512);
     const mrVersion = v ? convertVersion(v) : undefined;
     if (mrVersion && mrFile) mrVersion.file = { url: mrFile.url, filename: mrFile.filename, size: mrFile.size, sha1: mrFile.hashes.sha1, sha512: mrFile.hashes.sha512 };
     return {
       jar,
       modrinth: mrVersion,
-      // a impressão digital é de 32 bits: confere também o sha1, quando o CurseForge informa
+      // the fingerprint is 32-bit: also checks the sha1, when CurseForge gives it
       curseforge:
         f && (f.hashes.find((h) => h.algo === 1)?.value?.toLowerCase() ?? jar.sha1) === jar.sha1
           ? convertCfFile(f, cfUrls.get(cfModId(f.modId)) ?? `https://www.curseforge.com/minecraft/mc-mods/${f.modId}`)
@@ -513,9 +513,9 @@ export async function identifyJars(jars: LocalJar[]): Promise<IdentifiedJar[]> {
   });
 }
 
-// ---------------- busca ----------------
+// ---------------- search ----------------
 
-/** IDs da tag e de todas as tags dentro dela (para filtrar por categoria). */
+/** IDs of the tag and of every tag inside it (to filter by category). */
 async function tagWithDescendants(tagId: string): Promise<string[]> {
   const all = await db.selectFrom('tag').select(['id', 'parent_id', 'alias_of']).execute();
   const ids = new Set([tagId]);
@@ -530,7 +530,7 @@ async function tagWithDescendants(tagId: string): Promise<string[]> {
   return [...ids];
 }
 
-/** Subconsulta: mods com tag aceita (opcionalmente só entre as tags informadas). */
+/** Subquery: mods with an accepted tag (optionally only among the given tags). */
 function acceptedModIds(tagIds?: string[]) {
   let q = db
     .selectFrom('mod_tag_vote')
@@ -538,14 +538,14 @@ function acceptedModIds(tagIds?: string[]) {
     .groupBy(['mod_id', 'tag_id'])
     .having(sql<boolean>`sum(case when value = 1 then 1 else 0 end) >= ${MIN_VOTES} and sum(case when value = 1 then 1.0 else 0 end) / count(*) >= ${MIN_RATIO}`);
   if (tagIds) q = q.where('tag_id', 'in', tagIds);
-  // tags obsoletas não contam (ex.: "Só cliente", que virou a propriedade "lado" do mod)
+  // deprecated tags don't count (e.g. "Client only", which became the mod's "side" property)
   else q = q.where('tag_id', 'not in', db.selectFrom('tag').select('id').where('status', 'in', ['deprecated', 'rejected']));
   return q;
 }
 
 /**
- * Versões pelo ID: as do Modrinth já baixadas pelo servidor; as do CurseForge (`cf-<arquivo>`) sempre direto da
- * API, com o link de download do momento (é por aqui que o manifesto do Workbench Sync pega os links).
+ * Versions by ID: Modrinth ones already downloaded by the server; CurseForge ones (`cf-<file>`) always straight from the
+ * API, with the current download link (this is where the Workbench Sync manifest gets its links).
  */
 export async function getVersionsById(ids: string[]): Promise<ModVersion[]> {
   const out: ModVersion[] = [];
@@ -560,7 +560,7 @@ export async function getVersionsById(ids: string[]): Promise<ModVersion[]> {
   }
   const fileIds = ids.filter((id) => /^cf-\d+$/.test(id)).map((id) => Number(id.slice(3)));
   if (fileIds.length) {
-    if (!curseforgeEnabled()) throw new Error('o CurseForge não está configurado neste servidor (falta CURSEFORGE_API_KEY)');
+    if (!curseforgeEnabled()) throw new Error('CurseForge is not configured on this server (CURSEFORGE_API_KEY missing)');
     const files = await curseforge.filesByIds(fileIds);
     const mods = await cfMods([...new Set(files.map((f) => cfModId(f.modId)))]);
     for (const f of files) out.push(convertCfFile(f, mods.get(cfModId(f.modId))?.url ?? `https://www.curseforge.com/minecraft/mc-mods/${f.modId}`));
@@ -568,24 +568,24 @@ export async function getVersionsById(ids: string[]): Promise<ModVersion[]> {
   return out;
 }
 
-/** Loaders aceitos por um filtro de busca ("neoforge,fabric"); Quilt também roda mods de Fabric. */
+/** Loaders accepted by a search filter ("neoforge,fabric"); Quilt also runs Fabric mods. */
 const searchLoaders = (loader: string) => [...new Set(loader.split(',').flatMap((l) => (l === 'quilt' ? ['quilt', 'fabric'] : [l])))];
 
 export async function searchMods(p: ModSearchParams): Promise<ModSearchResult> {
   const limit = Math.min(Math.max(p.limit ?? 20, 1), 100);
   const offset = Math.max(p.offset ?? 0, 0);
 
-  // Sem filtro de tag, no CurseForge
+  // No tag filter, on CurseForge
   if (!p.tag && !p.untagged && p.source === 'curseforge') {
-    if (!curseforgeEnabled()) throw new Error('o CurseForge não está configurado neste servidor');
-    if (!curseforgeSearchEnabled()) throw new Error('a busca do CurseForge está desligada neste servidor: adicione os mods pelo ID do projeto');
+    if (!curseforgeEnabled()) throw new Error('CurseForge is not configured on this server');
+    if (!curseforgeSearchEnabled()) throw new Error('CurseForge search is off on this server: add mods by project ID');
     const r = await curseforge.search(p.q ?? '', { loader: p.loader, mc: p.mc, offset, limit });
     let hits = rememberCfMods(r.hits);
     if (p.env) hits = hits.filter((m) => modEnv(m) === p.env);
     return { hits, total: r.total, from: 'curseforge' };
   }
 
-  // Sem filtro de tag: busca no Modrinth e guarda o que vier
+  // No tag filter: searches Modrinth and stores what comes back
   if (!p.tag && !p.untagged) {
     const r = await modrinth.search(p.q ?? '', { loader: p.loader, mc: p.mc, env: p.env, offset, limit });
     for (const h of r.hits) await upsertHit(h);
@@ -600,16 +600,16 @@ export async function searchMods(p: ModSearchParams): Promise<ModSearchResult> {
       ).map((x) => [x.id, x]),
     );
     let hits = ids.filter((id) => rows.has(id)).map((id) => rowToMod(rows.get(id)!));
-    // o índice de busca do Modrinth às vezes discorda do cadastro do projeto: vale o cadastro (é o que aparece no site)
+    // Modrinth's search index sometimes disagrees with the project page: the project page wins (it is what the site shows)
     if (p.env) hits = hits.filter((m) => modEnv(m) === p.env);
     return { hits, total: r.total_hits, from: 'modrinth' };
   }
 
-  // Com filtro de tag (ou "sem tag"): só o que o servidor já conhece
+  // With a tag filter (or "untagged"): only what the server already knows
   let q = db.selectFrom('mod');
   if (p.tag) q = q.where('id', 'in', acceptedModIds(await tagWithDescendants(p.tag)));
   if (p.untagged) q = q.where('id', 'not in', acceptedModIds());
-  // do CurseForge o banco só tem o ID: os filtros são aplicados depois de buscar os dados na API
+  // from CurseForge the database only has the ID: the filters are applied after fetching the data from the API
   const cfIds = curseforgeEnabled() ? (await q.select('id').where('source', '=', 'curseforge').execute()).map((r) => r.id) : [];
   const s = p.q?.trim().toLowerCase();
   const accepted = p.loader ? searchLoaders(p.loader) : [];
@@ -627,7 +627,7 @@ export async function searchMods(p: ModSearchParams): Promise<ModSearchResult> {
   if (p.mc) q = q.where(sql<boolean>`exists (select 1 from json_each(mod.game_versions) where value = ${p.mc})`);
   if (p.env) q = q.where('client_side', 'in', ENV_SIDES[p.env].client).where('server_side', 'in', ENV_SIDES[p.env].server);
   const total = Number((await q.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirst())?.n ?? 0) + cfHits.length;
-  // junta as duas listas na mesma ordem (mais baixados primeiro) e corta a página
+  // merges both lists in the same order (most downloaded first) and cuts the page
   const rows = await q
     .selectAll()
     .orderBy('downloads', 'desc')

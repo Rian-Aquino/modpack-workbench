@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import cytoscape, { type ElementDefinition } from 'cytoscape';
 import dagre from 'cytoscape-dagre';
 import { Center, Checkbox, Group, SegmentedControl, Stack, Text, ThemeIcon } from '@mantine/core';
 import { IconHierarchy3 } from '@tabler/icons-react';
-import { depModId, ENV_LABEL, loaderMatches, modEnv, type DepType, type ModEnv, type ModInfo, type ModVersion, type Pack } from '../lib/types';
+import { envLabel } from '../lib/labels';
+import { depModId, loaderMatches, modEnv, type DepType, type ModEnv, type ModInfo, type ModVersion, type Pack } from '../lib/types';
 import { acceptedTags, tagColor, useModTags, usePairs, useTagIndex } from '../lib/community';
 import { isAccepted } from '../../shared/community';
 import { useMods } from '../lib/mods';
@@ -16,8 +18,8 @@ type EdgeKind = DepType | 'conflicts' | 'overlap' | 'maybe';
 const ENV_HEX: Record<ModEnv, string> = { client: '#4a9fe0', server: '#e8890c', both: '#9b6bdf', unknown: '#5d6672' };
 
 /**
- * Grafo dos mods de um pack: dependências das versões escolhidas, conflitos e sobreposições.
- * Clicar num mod destaca as ligações dele e abre a ficha.
+ * Graph of a pack's mods: dependencies of the chosen versions, conflicts and overlaps.
+ * Clicking a mod highlights its links and opens its page.
  */
 export function PackGraph({
   pack,
@@ -27,14 +29,15 @@ export function PackGraph({
   onOpen,
 }: {
   pack: Pack;
-  /** mods do pack (e das dependências) já carregados pelo montador */
+  /** mods of the pack (and of the dependencies) already loaded by the pack builder */
   mods: Map<string, ModInfo>;
-  /** versão escolhida de cada mod do pack */
+  /** chosen version of each mod of the pack */
   resolved: Map<string, ModVersion | null>;
-  /** nível de aviso de cada mod (erro/aviso) para destacar no grafo */
+  /** warning level of each mod (error/warning) to highlight in the graph */
   warnLevel: Map<string, string>;
   onOpen: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const index = useTagIndex();
   const [showOptional, setShowOptional] = useState(true);
   const [showExternal, setShowExternal] = useState(true);
@@ -46,13 +49,13 @@ export function PackGraph({
   const modTags = useModTags(ids);
   const pairs = usePairs(ids, 'within');
 
-  // dependências: da versão escolhida para o pack; sem versão, o resumo do mod para o loader do pack
+  // dependencies: from the version chosen for the pack; with no version, the mod's summary for the pack's loader
   const depsOf = useMemo(() => {
     const out = new Map<string, { to: string; type: DepType }[]>();
     for (const id of ids) {
       const v = resolved.get(id);
       const guest = v && !loaderMatches(v.loaders, pack.loader);
-      // dependência de mod traduzido atendida por outro mod no loader do pack (ex.: Fabric API → Forgified Fabric API)
+      // dependency of a translated mod met by another mod on the pack's loader (e.g. Fabric API → Forgified Fabric API)
       const sub = (to: string) => (guest ? (GUEST_SUBSTITUTES.find((s) => s.dep === to && s.hosts.includes(pack.loader) && v.loaders.includes(s.guest) && !ids.includes(to))?.by ?? to) : to);
       const list = v
         ? v.deps.filter((d) => depModId(d)).map((d) => ({ to: sub(depModId(d)!), type: d.type }))
@@ -74,7 +77,7 @@ export function PackGraph({
         if (!inPack.has(d.to) && !showExternal) continue;
         edges.push({ from, to: d.to, kind: d.type });
       }
-    // relações votadas pela comunidade
+    // relations voted by the community
     const seen = new Set<string>();
     for (const c of pairs) {
       if (!isAccepted(c.up, c.down)) continue;
@@ -82,7 +85,7 @@ export function PackGraph({
       if (c.kind === 'incompatible') edges.push({ from: c.modA, to: c.modB, kind: 'conflicts' });
       else if (c.kind === 'redundant' && showOverlap) edges.push({ from: c.modA, to: c.modB, kind: 'overlap' });
     }
-    // mesma capacidade, sem relação votada: possível sobreposição
+    // same capability, no voted relation: possible overlap
     if (showOverlap) {
       const byCap = new Map<string, string[]>();
       for (const id of ids) for (const sc of acceptedTags(modTags.get(id))) if (index.byId.get(sc.tagId)?.kind === 'capability') byCap.set(sc.tagId, [...(byCap.get(sc.tagId) ?? []), id]);
@@ -110,7 +113,7 @@ export function PackGraph({
         const lvl = warnLevel.get(id);
         els.push({ data: { id, label: m?.name ?? id, color }, classes: lvl === 'error' ? 'has-error' : lvl === 'warn' ? 'has-warn' : '' });
       } else {
-        // dependência que não está no pack
+        // dependency that isn't in the pack
         els.push({ data: { id, label: (m ?? external.get(id))?.name ?? id.replace(/^mr-/, ''), color: '#2a2e35' }, classes: 'external' });
       }
     }
@@ -177,39 +180,39 @@ export function PackGraph({
     <Stack gap="sm">
       <Group gap="md" wrap="wrap" justify="space-between">
         <Group gap="md" wrap="wrap">
-          <Checkbox size="xs" label="opcionais" checked={showOptional} onChange={(e) => setShowOptional(e.currentTarget.checked)} />
-          <Checkbox size="xs" label="dependências fora do pack" checked={showExternal} onChange={(e) => setShowExternal(e.currentTarget.checked)} />
-          <Checkbox size="xs" label="sobreposição" checked={showOverlap} onChange={(e) => setShowOverlap(e.currentTarget.checked)} />
+          <Checkbox size="xs" label={t('graph.optional')} checked={showOptional} onChange={(e) => setShowOptional(e.currentTarget.checked)} />
+          <Checkbox size="xs" label={t('graph.external')} checked={showExternal} onChange={(e) => setShowExternal(e.currentTarget.checked)} />
+          <Checkbox size="xs" label={t('graph.overlap')} checked={showOverlap} onChange={(e) => setShowOverlap(e.currentTarget.checked)} />
         </Group>
         <Group gap="xs">
           <Text size="xs" c="dimmed">
-            Cor dos mods:
+            {t('graph.colorBy')}
           </Text>
           <SegmentedControl
             size="xs"
             value={colorBy}
             onChange={(v) => setColorBy(v as 'env' | 'tag')}
             data={[
-              { value: 'env', label: 'Lado' },
-              { value: 'tag', label: 'Tag' },
+              { value: 'env', label: t('graph.bySide') },
+              { value: 'tag', label: t('graph.byTag') },
             ]}
           />
         </Group>
       </Group>
       <div className="legend">
-        <span className="req">exige</span>
-        <span className="opt">opcional</span>
-        <span className="inc">incompatível / conflito</span>
-        <span className="emb">embutido</span>
-        <span className="ovl">redundantes (votado)</span>
-        <span className="may">mesma capacidade</span>
+        <span className="req">{t('graph.legend.requires')}</span>
+        <span className="opt">{t('graph.legend.optional')}</span>
+        <span className="inc">{t('graph.legend.incompatible')}</span>
+        <span className="emb">{t('graph.legend.embedded')}</span>
+        <span className="ovl">{t('graph.legend.redundant')}</span>
+        <span className="may">{t('graph.legend.sameCapability')}</span>
         {colorBy === 'env' &&
           (['client', 'server', 'both'] as ModEnv[]).map((e) => (
             <span key={e} className="dot" style={{ ['--dot' as string]: ENV_HEX[e] }}>
-              {ENV_LABEL[e]}
+              {envLabel(e)}
             </span>
           ))}
-        <span className="dot ext">fora do pack</span>
+        <span className="dot ext">{t('graph.legend.outside')}</span>
       </div>
       <div className="graph-wrap">
         <div ref={container} style={{ position: 'absolute', inset: 0 }} />
@@ -219,16 +222,16 @@ export function PackGraph({
               <ThemeIcon size={52} radius="xl" variant="light" color="gray">
                 <IconHierarchy3 size={26} />
               </ThemeIcon>
-              <Text fw={600}>Nada para mostrar ainda</Text>
+              <Text fw={600}>{t('graph.emptyTitle')}</Text>
               <Text size="sm" c="dimmed" maw={360} ta="center">
-                Adicione mods ao pack para ver as dependências, conflitos e sobreposições entre eles.
+                {t('graph.emptyHint')}
               </Text>
             </Stack>
           </Center>
         )}
       </div>
       <Text size="xs" c="dimmed">
-        {nodeCount} nós · borda vermelha/amarela = mod com erro/aviso na verificação · clique num mod para destacar as ligações e abrir a ficha.
+        {t('graph.footer', { count: nodeCount })}
       </Text>
     </Stack>
   );

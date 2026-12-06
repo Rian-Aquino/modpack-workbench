@@ -1,19 +1,19 @@
 /**
- * Arquivos extras do pack (configs e scripts), fora da pasta mods/. Vão com cada versão publicada e são guardados
- * pelo conteúdo (sha512) no servidor: o mesmo arquivo em várias versões ocupa espaço uma vez só.
+ * Extra pack files (configs and scripts), outside the mods/ folder. They go with every published version and are stored
+ * by content (sha512) on the server: the same file in several versions takes space only once.
  *
- * Na instância do jogador, o Workbench Sync só sobrescreve um arquivo quando o pack mudou aquele arquivo: o que o
- * jogador mexeu num config que o pack não mudou continua como está. Arquivo que sai do pack fica no disco.
+ * In the player's instance, Workbench Sync only overwrites a file when the pack changed that file: whatever the
+ * player changed in a config the pack didn't change stays as it is. A file that leaves the pack stays on disk.
  */
 
 export interface PackFile {
-  /** Caminho relativo à pasta da instância (ex.: config/jei/jei-client.ini) */
+  /** Path relative to the instance folder (e.g. config/jei/jei-client.ini) */
   path: string;
   sha512: string;
   size: number;
 }
 
-/** Pastas da instância que entram no pack (o Workbench Sync do modo desenvolvedor lê e envia estas) */
+/** Instance folders that go into the pack (Workbench Sync in developer mode reads and sends these) */
 export const FILE_ROOTS = ['config', 'defaultconfigs', 'kubejs'] as const;
 
 export const MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -22,15 +22,15 @@ export const MAX_FILES_TOTAL = 100 * 1024 * 1024;
 export const MAX_PATH = 300;
 
 /**
- * Sempre fora do pack: a configuração do próprio Workbench Sync (cada instância tem o seu link), arquivos de
- * backup e temporários, e as pastas que o KubeJS gera sozinho. Termina em "/" = a pasta inteira.
+ * Always outside the pack: Workbench Sync's own settings (each instance has its own link), backup and temporary
+ * files, and the folders KubeJS generates by itself. Ending in "/" = the whole folder.
  */
 export const ALWAYS_IGNORED = ['config/workbench_sync.json', 'kubejs/exported/', 'kubejs/probe/', 'kubejs/.vscode/'];
 const IGNORED_EXT = /\.(bak|old|tmp|temp|lock|log)$|~$/i;
 
 const SHA512_RE = /^[0-9a-f]{128}$/;
 
-/** Caminho aceito: relativo, dentro de uma das pastas do pack, sem "..", "\" nem caracteres de controle. */
+/** Accepted path: relative, inside one of the pack folders, with no "..", "\" or control characters. */
 export function validFilePath(p: unknown): p is string {
   if (typeof p !== 'string' || !p || p.length > MAX_PATH || /[\u0000-\u001f\\:*?"<>|]/.test(p)) return false;
   const parts = p.split('/');
@@ -40,28 +40,28 @@ export function validFilePath(p: unknown): p is string {
 
 export const validSha512 = (h: unknown): h is string => typeof h === 'string' && SHA512_RE.test(h);
 
-/** Combina com um padrão da lista de ignorados ("pasta/" = tudo dentro dela; senão, o arquivo exato). */
+/** Matches a pattern of the ignore list ("folder/" = everything inside it; otherwise, the exact file). */
 export const matchesIgnore = (path: string, pattern: string) => (pattern.endsWith('/') ? path.startsWith(pattern) : path === pattern);
 
-/** O arquivo fica fora do pack (sempre, ou pela lista de ignorados do pack)? */
+/** Is the file left out of the pack (always, or by the pack's ignore list)? */
 export function isIgnoredFile(path: string, ignored: readonly string[] = []) {
   return IGNORED_EXT.test(path) || ALWAYS_IGNORED.some((x) => matchesIgnore(path, x)) || ignored.some((x) => matchesIgnore(path, x));
 }
 
-/** Confere uma lista de arquivos (caminhos, hashes, tamanhos e limites). Devolve a mensagem do problema ou null. */
+/** Checks a list of files (paths, hashes, sizes and limits). Returns the problem message or null. */
 export function checkFileList(files: unknown): string | null {
-  if (!Array.isArray(files)) return 'Lista de arquivos inválida.';
-  if (files.length > MAX_FILES) return `Arquivos demais (máx. ${MAX_FILES}).`;
+  if (!Array.isArray(files)) return 'Invalid file list.';
+  if (files.length > MAX_FILES) return `Too many files (max. ${MAX_FILES}).`;
   let total = 0;
   const seen = new Set<string>();
   for (const f of files as PackFile[]) {
-    if (!f || !validFilePath(f.path) || !validSha512(f.sha512) || !Number.isInteger(f.size) || f.size < 0) return `Arquivo inválido: ${String(f?.path ?? '?').slice(0, 80)}`;
-    if (f.size > MAX_FILE_SIZE) return `${f.path} passa de ${MAX_FILE_SIZE / 1024 / 1024} MB.`;
-    if (seen.has(f.path.toLowerCase())) return `Arquivo repetido: ${f.path}`;
+    if (!f || !validFilePath(f.path) || !validSha512(f.sha512) || !Number.isInteger(f.size) || f.size < 0) return `Invalid file: ${String(f?.path ?? '?').slice(0, 80)}`;
+    if (f.size > MAX_FILE_SIZE) return `${f.path} is over ${MAX_FILE_SIZE / 1024 / 1024} MB.`;
+    if (seen.has(f.path.toLowerCase())) return `Duplicate file: ${f.path}`;
     seen.add(f.path.toLowerCase());
     total += f.size;
   }
-  if (total > MAX_FILES_TOTAL) return `Os arquivos passam de ${MAX_FILES_TOTAL / 1024 / 1024} MB no total.`;
+  if (total > MAX_FILES_TOTAL) return `The files are over ${MAX_FILES_TOTAL / 1024 / 1024} MB in total.`;
   return null;
 }
 

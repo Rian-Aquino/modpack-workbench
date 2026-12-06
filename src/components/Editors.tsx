@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '../i18n';
 import { ActionIcon, Avatar, Badge, Box, Button, Card, CopyButton, Group, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import { IconActivity, IconCheck, IconCopy, IconDoorExit, IconLink, IconLinkOff, IconPencil, IconRocket, IconStar, IconUpload, IconUserMinus, IconUserPlus, IconUsers } from '@tabler/icons-react';
 import { useCurrentUser } from '../lib/auth';
@@ -11,10 +13,11 @@ import type { PackActivity } from '../../shared/mods';
 import { SectionTitle, timeAgo } from './ui';
 
 /**
- * Quem edita o pack. Editores mexem no rascunho, mandam pela própria instância e publicam versões; só o dono apaga
- * o pack, troca o link secreto e cuida dos editores. Entra-se por um link de convite que o dono gera.
+ * Who edits the pack. Editors change the draft, send changes from their own instance and publish versions; only the owner
+ * deletes the pack, changes the secret link and manages editors. People join through an invitation link the owner creates.
  */
 export function EditorsCard({ pack }: { pack: Pack }) {
+  const { t } = useTranslation();
   const { user } = useCurrentUser();
   const { members, error, reload } = usePackMembers(pack.id);
   const [busy, setBusy] = useState(false);
@@ -34,17 +37,17 @@ export function EditorsCard({ pack }: { pack: Pack }) {
 
   const remove = (id: string, name: string) =>
     confirmAction({
-      title: `Tirar ${name}?`,
-      message: `${name} deixa de editar o pack, e a instância de desenvolvedor dele para de mandar mudanças. O que ele já fez no rascunho fica.`,
-      confirmLabel: 'Tirar',
+      title: t('team.editors.removeTitle', { name }),
+      message: t('team.editors.removeMsg', { name }),
+      confirmLabel: t('team.editors.removeConfirm'),
       danger: true,
-      onConfirm: () => run(() => removeMember(pack.id, id), `${name} não edita mais o pack.`),
+      onConfirm: () => run(() => removeMember(pack.id, id), t('team.editors.removed', { name })),
     });
   const leave = () =>
     confirmAction({
-      title: 'Sair do pack?',
-      message: `Você deixa de editar “${pack.name}”. Para voltar, precisa de um convite novo de ${pack.ownerName}.`,
-      confirmLabel: 'Sair',
+      title: t('team.editors.leaveTitle'),
+      message: t('team.editors.leaveMsg', { pack: pack.name, owner: pack.ownerName }),
+      confirmLabel: t('team.editors.leave'),
       danger: true,
       onConfirm: async () => {
         try {
@@ -59,9 +62,9 @@ export function EditorsCard({ pack }: { pack: Pack }) {
 
   return (
     <Card p="md">
-      <SectionTitle icon={<IconUsers size={14} />}>Editores</SectionTitle>
+      <SectionTitle icon={<IconUsers size={14} />}>{t('team.editors.title')}</SectionTitle>
       <Text size="sm" c="dimmed" mb="sm">
-        Editores mexem no rascunho, mandam pela própria instância de desenvolvedor e publicam versões. Só o dono apaga o pack, troca o link e cuida dos editores.
+        {t('team.editors.hint')}
       </Text>
       {error && (
         <Text size="sm" c="red">
@@ -70,22 +73,22 @@ export function EditorsCard({ pack }: { pack: Pack }) {
       )}
       {members && (
         <Stack gap={6}>
-          <Person name={members.owner.name} badge="dono" />
+          <Person name={members.owner.name} badge={t('team.editors.owner')} />
           {members.editors.map((e) => (
             <Person
               key={e.id}
               name={e.name}
-              sub={`editor ${timeAgo(e.since)}`}
+              sub={t('team.editors.editorSince', { when: timeAgo(e.since) })}
               action={
                 owner ? (
-                  <Tooltip label="Tirar dos editores">
-                    <ActionIcon variant="subtle" color="red" onClick={() => remove(e.id, e.name)} aria-label={`Tirar ${e.name}`}>
+                  <Tooltip label={t('team.editors.removeTooltip')}>
+                    <ActionIcon variant="subtle" color="red" onClick={() => remove(e.id, e.name)} aria-label={t('team.editors.removeAria', { name: e.name })}>
                       <IconUserMinus size={16} />
                     </ActionIcon>
                   </Tooltip>
                 ) : e.id === user?.id ? (
                   <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconDoorExit size={14} />} onClick={leave}>
-                    Sair
+                    {t('team.editors.leave')}
                   </Button>
                 ) : null
               }
@@ -93,7 +96,7 @@ export function EditorsCard({ pack }: { pack: Pack }) {
           ))}
           {!members.editors.length && (
             <Text size="xs" c="dimmed">
-              Ninguém além do dono ainda.
+              {t('team.editors.nobody')}
             </Text>
           )}
         </Stack>
@@ -104,27 +107,28 @@ export function EditorsCard({ pack }: { pack: Pack }) {
           {members.invite ? (
             <>
               <Text size="xs" c="dimmed" mb={4}>
-                Link de convite: quem abrir logado entra como editor. Mande só para quem deve editar.
+                {t('team.editors.inviteHint')}
               </Text>
               <InviteField value={inviteUrl(members.invite)} />
               <Group gap="xs" mt={6}>
+                <Button size="compact-xs" variant="subtle" leftSection={<IconLink size={14} />} loading={busy} onClick={() => run(() => newInvite(pack.id), t('team.editors.newLinkDone'))}>
+                  {t('team.editors.newLink')}
+                </Button>
                 <Button
                   size="compact-xs"
                   variant="subtle"
-                  leftSection={<IconLink size={14} />}
+                  color="red"
+                  leftSection={<IconLinkOff size={14} />}
                   loading={busy}
-                  onClick={() => run(() => newInvite(pack.id), 'Link novo gerado; o anterior parou de funcionar.')}
+                  onClick={() => run(() => disableInvite(pack.id), t('team.editors.disabled'))}
                 >
-                  Gerar outro link
-                </Button>
-                <Button size="compact-xs" variant="subtle" color="red" leftSection={<IconLinkOff size={14} />} loading={busy} onClick={() => run(() => disableInvite(pack.id), 'Convites desligados.')}>
-                  Desligar convites
+                  {t('team.editors.disable')}
                 </Button>
               </Group>
             </>
           ) : (
             <Button size="xs" variant="light" leftSection={<IconUserPlus size={14} />} loading={busy} onClick={() => run(() => newInvite(pack.id))}>
-              Convidar editores
+              {t('team.editors.invite')}
             </Button>
           )}
         </Box>
@@ -162,6 +166,7 @@ function Person({ name, sub, badge, action }: { name: string; sub?: string; badg
 }
 
 function InviteField({ value }: { value: string }) {
+  const { t } = useTranslation();
   return (
     <TextInput
       size="xs"
@@ -171,7 +176,7 @@ function InviteField({ value }: { value: string }) {
       rightSection={
         <CopyButton value={value}>
           {({ copied, copy }) => (
-            <ActionIcon variant="subtle" color={copied ? 'grass' : 'gray'} onClick={copy} aria-label="Copiar link de convite">
+            <ActionIcon variant="subtle" color={copied ? 'grass' : 'gray'} onClick={copy} aria-label={t('team.editors.copyInvite')}>
               {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
             </ActionIcon>
           )}
@@ -181,75 +186,65 @@ function InviteField({ value }: { value: string }) {
   );
 }
 
-// ---------------------------------------------------------------- atividade
+// ---------------------------------------------------------------- activity
 
-const FIELD_LABEL: Record<string, string> = {
-  name: 'nome',
-  mc_version: 'Minecraft',
-  loader: 'loader',
-  loader_version: 'versão do loader',
-  mod_ids: 'mods',
-  pinned: 'versões fixadas',
-  ignored_warnings: 'avisos ignorados',
-  files: 'configs',
-  ignored_files: 'arquivos ignorados',
-  instance_settings: 'memória e argumentos',
-  own_mods: 'mods próprios',
-};
+const FIELDS = ['name', 'mc_version', 'loader', 'loader_version', 'mod_ids', 'pinned', 'ignored_warnings', 'files', 'ignored_files', 'instance_settings', 'own_mods'] as const;
+const fieldLabel = (f: string) => ((FIELDS as readonly string[]).includes(f) ? i18n.t(`team.activity.fields.${f as (typeof FIELDS)[number]}`) : f);
 
 const n = (d: Record<string, unknown>, k: string) => Number(d[k] ?? 0);
 
 function describe(a: PackActivity): { icon: ReactNode; text: string } {
   const d = a.data;
+  const t = i18n.t;
   switch (a.action) {
     case 'pack.edit': {
-      const fields = ((d.fields as string[]) ?? []).map((f) => FIELD_LABEL[f] ?? f);
-      return { icon: <IconPencil size={14} />, text: `editou o rascunho${fields.length ? ` (${fields.join(', ')})` : ''}` };
+      const fields = ((d.fields as string[]) ?? []).map(fieldLabel);
+      return { icon: <IconPencil size={14} />, text: fields.length ? t('team.activity.editFields', { fields: fields.join(', ') }) : t('team.activity.edit') };
     }
     case 'pack.dev_push': {
-      const parts = [
-        n(d, 'added') && `${n(d, 'added')} novo(s)`,
-        n(d, 'updated') && `${n(d, 'updated')} trocado(s)`,
-        n(d, 'removed') && `${n(d, 'removed')} removido(s)`,
-        n(d, 'files') && `${n(d, 'files')} config(s)`,
-        n(d, 'conflicts') && `${n(d, 'conflicts')} conflito(s)`,
-      ].filter(Boolean);
-      return { icon: <IconUpload size={14} />, text: `mandou a instância para o rascunho${parts.length ? ` (${parts.join(', ')})` : ''}` };
+      const parts = (['added', 'updated', 'removed', 'files', 'conflicts'] as const).filter((k) => n(d, k)).map((k) => t(`team.activity.parts.${k}`, { count: n(d, k) }));
+      return { icon: <IconUpload size={14} />, text: parts.length ? t('team.activity.devPushParts', { parts: parts.join(', ') }) : t('team.activity.devPush') };
     }
-    case 'pack.own_mod':
-      return { icon: <IconUpload size={14} />, text: `${d.updated ? 'atualizou' : 'enviou'} o mod próprio ${d.name ?? ''} ${d.version ?? ''}`.trim() };
+    case 'pack.own_mod': {
+      const vars = { name: String(d.name ?? ''), version: String(d.version ?? '') };
+      return { icon: <IconUpload size={14} />, text: (d.updated ? t('team.activity.ownUpdated', vars) : t('team.activity.ownUploaded', vars)).trim() };
+    }
     case 'pack.publish':
-      return { icon: <IconRocket size={14} />, text: `publicou a versão ${d.number} (${d.channel === 'stable' ? 'Estável' : 'Teste'})` };
+      return {
+        icon: <IconRocket size={14} />,
+        text: t('team.activity.publish', { number: d.number, channel: t(d.channel === 'stable' ? 'packVersions.channel.stable' : 'packVersions.channel.test') }),
+      };
     case 'pack.promote':
-      return { icon: <IconStar size={14} />, text: `marcou a ${d.number} como estável` };
+      return { icon: <IconStar size={14} />, text: t('team.activity.promote', { number: d.number }) };
     case 'pack.restore':
-      return { icon: <IconPencil size={14} />, text: `voltou o rascunho para a ${d.number}` };
+      return { icon: <IconPencil size={14} />, text: t('team.activity.restore', { number: d.number }) };
     case 'pack.join':
-      return { icon: <IconUserPlus size={14} />, text: 'entrou como editor' };
+      return { icon: <IconUserPlus size={14} />, text: t('team.activity.join') };
     case 'pack.leave':
-      return { icon: <IconDoorExit size={14} />, text: 'saiu do pack' };
+      return { icon: <IconDoorExit size={14} />, text: t('team.activity.leave') };
     case 'pack.member_remove':
-      return { icon: <IconUserMinus size={14} />, text: `tirou ${d.name || 'um editor'} dos editores` };
+      return { icon: <IconUserMinus size={14} />, text: t('team.activity.memberRemove', { name: d.name || t('team.activity.anEditor') }) };
     case 'pack.invite':
-      return { icon: <IconLink size={14} />, text: 'gerou um link de convite' };
+      return { icon: <IconLink size={14} />, text: t('team.activity.invite') };
     case 'pack.invite_off':
-      return { icon: <IconLinkOff size={14} />, text: 'desligou os convites' };
+      return { icon: <IconLinkOff size={14} />, text: t('team.activity.inviteOff') };
     case 'pack.dev_key':
-      return { icon: <IconActivity size={14} />, text: 'baixou uma instância de desenvolvedor' };
+      return { icon: <IconActivity size={14} />, text: t('team.activity.devKey') };
     case 'pack.dev_key_revoke':
-      return { icon: <IconActivity size={14} />, text: 'desligou o modo desenvolvedor' };
+      return { icon: <IconActivity size={14} />, text: t('team.activity.devKeyRevoke') };
     case 'pack.share_token':
-      return { icon: <IconLink size={14} />, text: 'gerou um novo link do pack' };
+      return { icon: <IconLink size={14} />, text: t('team.activity.shareToken') };
     default:
       return { icon: <IconActivity size={14} />, text: a.action };
   }
 }
 
 export function ActivityCard({ pack }: { pack: Pack }) {
+  const { t } = useTranslation();
   const { items, error, more, loadMore } = usePackActivity(pack.id, pack.updatedAt);
   return (
     <Card p="md">
-      <SectionTitle icon={<IconActivity size={14} />}>Atividade</SectionTitle>
+      <SectionTitle icon={<IconActivity size={14} />}>{t('team.activity.title')}</SectionTitle>
       {error && (
         <Text size="sm" c="red">
           {error}
@@ -257,7 +252,7 @@ export function ActivityCard({ pack }: { pack: Pack }) {
       )}
       {items && !items.length && (
         <Text size="sm" c="dimmed">
-          Nada registrado ainda.
+          {t('team.activity.empty')}
         </Text>
       )}
       {items && items.length > 0 && (
@@ -271,7 +266,7 @@ export function ActivityCard({ pack }: { pack: Pack }) {
                 </Box>
                 <Box style={{ minWidth: 0 }}>
                   <Text size="sm" lh={1.35}>
-                    <b>{a.user || 'alguém'}</b> {text}
+                    <b>{a.user || t('team.activity.someone')}</b> {text}
                   </Text>
                   <Text size="xs" c="dimmed">
                     {timeAgo(a.at)}
@@ -282,7 +277,7 @@ export function ActivityCard({ pack }: { pack: Pack }) {
           })}
           {more && (
             <Button size="compact-xs" variant="subtle" onClick={() => loadMore().catch((e) => notifyError((e as Error).message))}>
-              Carregar mais
+              {t('common.loadMore')}
             </Button>
           )}
         </Stack>

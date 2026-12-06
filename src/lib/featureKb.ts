@@ -1,6 +1,6 @@
 /**
- * Sugestões de tags da comunidade para mods conhecidos, pelo slug do Modrinth.
- * Aparecem como "sugestões" (um clique para votar) — nunca viram voto sozinhas.
+ * Community tag suggestions for well-known mods, by Modrinth slug.
+ * They show up as "suggestions" (one click to vote) — they never become votes on their own.
  */
 export const KNOWN_MODS: Record<string, string[]> = {
   'c2me-fabric': ['chunk-gen'],
@@ -48,7 +48,7 @@ export const KNOWN_MODS: Record<string, string[]> = {
   create: ['tech'],
 };
 
-/** Mapeia categorias do Modrinth para tags da comunidade (sugestão fraca). */
+/** Maps Modrinth categories to community tags (weak suggestion). */
 export const CATEGORY_TO_TAG: Record<string, string> = {
   library: 'library',
   technology: 'tech',

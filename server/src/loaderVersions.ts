@@ -1,9 +1,9 @@
 import type { Loader, LoaderVersions } from '../../shared/mods.ts';
 
 /**
- * Versões disponíveis de cada loader para uma versão do Minecraft, das fontes oficiais:
- * Fabric/Quilt pelo "meta" de cada um, NeoForge/Forge pelo maven-metadata.xml.
- * Cache de 1 h por fonte.
+ * Available versions of each loader for a Minecraft version, from the official sources:
+ * Fabric/Quilt through each one's "meta", NeoForge/Forge through maven-metadata.xml.
+ * 1 h cache per source.
  */
 
 const USER_AGENT = 'modpack-workbench/0.2 (self-hosted)';
@@ -15,19 +15,19 @@ function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   if (hit && Date.now() - hit.at < TTL) return hit.value as Promise<T>;
   const value = load();
   cache.set(key, { at: Date.now(), value });
-  value.catch(() => cache.delete(key)); // erro não fica em cache
+  value.catch(() => cache.delete(key)); // errors are not cached
   return value;
 }
 
 async function fetchText(url: string) {
   const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
-  if (!res.ok) throw new Error(`${new URL(url).host} respondeu ${res.status}`);
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
   return res.text();
 }
 
 const mavenVersions = (url: string) => cached(url, async () => [...(await fetchText(url)).matchAll(/<version>([^<]+)<\/version>/g)].map((m) => m[1]));
 
-/** Compara versões tipo 21.1.77 / 0.16.9 / 21.4.0-beta: números parte a parte; sem sufixo (release) vem depois de com sufixo. */
+/** Compares versions like 21.1.77 / 0.16.9 / 21.4.0-beta: number by number; no suffix (release) comes after a suffix. */
 export function compareLoose(a: string, b: string) {
   const split = (v: string) => {
     const [main, ...rest] = v.split('-');
@@ -45,7 +45,7 @@ export function compareLoose(a: string, b: string) {
   return x.suffix.localeCompare(y.suffix, undefined, { numeric: true });
 }
 
-/** Prefixo das versões do NeoForge para um MC: 1.21.1 → "21.1.", 1.21 → "21.0.", 26.1.2 → "26.1.2.", 26.3 → "26.3.0.". */
+/** Prefix of NeoForge versions for an MC: 1.21.1 → "21.1.", 1.21 → "21.0.", 26.1.2 → "26.1.2.", 26.3 → "26.3.0.". */
 function neoforgePrefix(mc: string) {
   const p = mc.split('.');
   if (p[0] === '1') return `${p[1]}.${p[2] ?? '0'}.`;
@@ -55,7 +55,7 @@ function neoforgePrefix(mc: string) {
 type Entry = { version: string; stable: boolean };
 
 async function neoforge(mc: string): Promise<Entry[]> {
-  // o NeoForge do 1.20.1 ainda saía com o nome "forge" (1.20.1-47.1.x)
+  // NeoForge for 1.20.1 still shipped under the name "forge" (1.20.1-47.1.x)
   if (mc === '1.20.1') {
     const all = await mavenVersions('https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml');
     return all.filter((v) => v.startsWith('1.20.1-')).map((v) => ({ version: v.slice('1.20.1-'.length), stable: true }));
@@ -73,7 +73,7 @@ async function forge(mc: string): Promise<{ list: Entry[]; recommended: string |
   const list = all
     .filter((v) => v.startsWith(`${mc}-`))
     .map((v) => v.slice(mc.length + 1))
-    // versões antigas repetem o MC no fim (ex.: 1.12.2-14.23.5.2859-1.12.2)
+    // old versions repeat the MC at the end (e.g. 1.12.2-14.23.5.2859-1.12.2)
     .map((v) => v.replace(new RegExp(`-${mc.replace(/\./g, '\\.')}$`), ''))
     .map((version) => ({ version, stable: true }));
   return { list, recommended: promos.promos[`${mc}-recommended`] ?? promos.promos[`${mc}-latest`] ?? null };
@@ -83,7 +83,7 @@ async function meta(base: string, mc: string, stableOf: (l: { version: string; s
   const rows = await cached(`${base}|${mc}`, async () => {
     const res = await fetch(`${base}/${encodeURIComponent(mc)}`, { headers: { 'User-Agent': USER_AGENT } });
     if (res.status === 400 || res.status === 404) return [];
-    if (!res.ok) throw new Error(`${new URL(base).host} respondeu ${res.status}`);
+    if (!res.ok) throw new Error(`${new URL(base).host} answered ${res.status}`);
     return (await res.json()) as { loader: { version: string; stable?: boolean } }[];
   });
   return rows.map((r) => ({ version: r.loader.version, stable: stableOf(r.loader) }));
@@ -95,7 +95,7 @@ export async function loaderVersions(loader: Loader, mc: string): Promise<Loader
   if (loader === 'neoforge') list = await neoforge(mc);
   else if (loader === 'forge') ({ list, recommended } = await forge(mc));
   else if (loader === 'fabric') {
-    // o meta do Fabric marca como "stable" só a estável mais nova: ela vira o padrão; as outras sem sufixo também são releases
+    // Fabric's meta marks only the newest stable one as "stable": it becomes the default; the others without a suffix are releases too
     const flagged = await meta('https://meta.fabricmc.net/v2/versions/loader', mc, (l) => !!l.stable);
     recommended = flagged.find((e) => e.stable)?.version ?? null;
     list = flagged.map((e) => ({ version: e.version, stable: e.stable || !e.version.includes('-') }));

@@ -5,8 +5,8 @@ import { goLogin } from './auth';
 import { isAccepted, wilson, type CommunityTag, type ModTagScore, type PairClaim, type PairKind } from '../../shared/community';
 
 /**
- * Cache em memória dos dados da comunidade (tags, votos, relações entre pares).
- * As telas leem daqui via hooks; votos atualizam o cache na hora e depois confirmam com o servidor.
+ * In-memory cache of community data (tags, votes, relations between pairs).
+ * Screens read from here through hooks; votes update the cache right away and then confirm with the server.
  */
 
 let version = 0;
@@ -54,7 +54,7 @@ export async function loadTags(force = false) {
   bump();
 }
 
-// Servidor fora do ar (ou ainda subindo): tenta de novo sozinho, com espera crescente.
+// Server down (or still starting): retry on its own, with a growing delay.
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryDelay = 2000;
 function scheduleRetry() {
@@ -66,7 +66,7 @@ function scheduleRetry() {
     await loadTags(true);
     if (tagsState === 'ready') {
       retryDelay = 2000;
-      // descarta os "vazios" marcados enquanto o servidor estava fora
+      // drop the "empty" entries marked while the server was down
       modTags.clear();
       pairCache.clear();
       bump();
@@ -80,12 +80,12 @@ export interface TagIndex {
   tags: CommunityTag[];
   byId: Map<string, CommunityTag>;
   children: (parentId: string | null) => CommunityTag[];
-  /** "Performance › Renderização › Motor de render" */
+  /** "Performance › Rendering › Render engine" */
   path: (id: string) => string;
   root: (id: string) => CommunityTag | undefined;
-  /** tags que podem receber votos (não categorias, não rejeitadas/obsoletas) */
+  /** tags that can take votes (not categories, not rejected/deprecated) */
   votable: CommunityTag[];
-  /** a tag está em uso (aprovada ou proposta)? Obsoletas/rejeitadas ficam só no histórico. */
+  /** is the tag in use (approved or proposed)? Deprecated/rejected ones stay only in the history. */
   active: (id: string) => boolean;
   state: TagsState;
   error: string;
@@ -144,7 +144,7 @@ export function useTagIndex(): TagIndex {
   }, [v]);
 }
 
-/** Cor por categoria-raiz, para chips e o grafo. */
+/** Color per root category, for chips and the graph. */
 const ROOT_COLORS: Record<string, string> = {
   performance: '#4fb3e0',
   world: '#6fbf4a',
@@ -158,7 +158,7 @@ export function tagColor(index: TagIndex, id: string) {
   return ROOT_COLORS[index.root(id)?.id ?? ''] ?? '#8a95a3';
 }
 
-// ---------------- votos de tags nos mods ----------------
+// ---------------- tag votes on mods ----------------
 
 export const isCommunityMod = (id: string) => /^(mr|cf)-/.test(id);
 
@@ -173,7 +173,7 @@ async function fetchModTags(ids: string[]) {
       for (const id of part) modTags.set(id, res[id] ?? []);
     }
   } catch {
-    // servidor fora do ar: marca como vazio para não ficar tentando em loop (resetCommunity tenta de novo)
+    // server down: mark as empty so it doesn't retry in a loop (resetCommunity tries again)
     for (const id of need) if (!modTags.has(id)) modTags.set(id, []);
   } finally {
     need.forEach((id) => modTagsLoading.delete(id));
@@ -181,7 +181,7 @@ async function fetchModTags(ids: string[]) {
   }
 }
 
-/** Votos de tags dos mods informados (carrega o que faltar). */
+/** Tag votes of the given mods (loads what is missing). */
 export function useModTags(modIds: string[]): Map<string, ModTagScore[]> {
   const v = useVersion();
   const key = modIds.join(',');
@@ -193,7 +193,7 @@ export function useModTags(modIds: string[]): Map<string, ModTagScore[]> {
   return useMemo(() => new Map(modIds.map((id) => [id, modTags.get(id) ?? []])), [key, v]);
 }
 
-/** Tags aceitas pela comunidade, da mais forte para a mais fraca. */
+/** Tags accepted by the community, strongest first. */
 export const acceptedTags = (scores: ModTagScore[] | undefined) => (scores ?? []).filter((s) => isAccepted(s.up, s.down)).sort((a, b) => wilson(b.up, b.down) - wilson(a.up, a.down));
 
 async function guard<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -210,7 +210,7 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | undefined> {
 }
 
 export async function voteTag(modId: string, tagId: string, value: 1 | -1 | 0) {
-  // atualização otimista
+  // optimistic update
   const list = [...(modTags.get(modId) ?? [])];
   const i = list.findIndex((s) => s.tagId === tagId);
   const cur = i >= 0 ? list[i] : { tagId, up: 0, down: 0, myVote: 0 };
@@ -223,7 +223,10 @@ export async function voteTag(modId: string, tagId: string, value: 1 | -1 | 0) {
   if (i >= 0) list[i] = next;
   else list.push(next);
   const before = modTags.get(modId);
-  modTags.set(modId, list.filter((s) => s.up + s.down > 0));
+  modTags.set(
+    modId,
+    list.filter((s) => s.up + s.down > 0),
+  );
   bump();
   try {
     await guard(() => api(`/mods/${encodeURIComponent(modId)}/tags/${encodeURIComponent(tagId)}`, { method: 'PUT', body: { value } }));
@@ -231,14 +234,14 @@ export async function voteTag(modId: string, tagId: string, value: 1 | -1 | 0) {
     if (before) modTags.set(modId, before);
     else modTags.delete(modId);
   }
-  // confirma com o servidor e atualiza contagens das tags
+  // confirm with the server and refresh the tag counts
   modTags.delete(modId);
   bump();
   void fetchModTags([modId]);
   void loadTags(true);
 }
 
-// ---------------- tags: propor / moderar ----------------
+// ---------------- tags: propose / moderate ----------------
 
 export async function proposeTag(body: { name: string; description: string; parentId: string | null; kind: string }) {
   const r = await guard(() => api<{ id: string; status: string }>('/tags', { body }));
@@ -255,7 +258,7 @@ export async function mergeTag(id: string, into: string) {
   await loadTags(true);
 }
 
-// ---------------- relações entre pares ----------------
+// ---------------- relations between pairs ----------------
 
 async function fetchPairs(key: string, modIds: string[], mode: 'within' | 'involving') {
   if (pairLoading.has(key)) return;

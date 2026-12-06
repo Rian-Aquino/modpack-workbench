@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
+import i18n, { locale } from '../i18n';
 import { Anchor, Box, Group, Paper, Skeleton, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 
-/** Título da página, descrição e ações à direita. */
+/** Page title, description and actions on the right. */
 export function PageHeader({ title, description, actions, above }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; above?: ReactNode }) {
   return (
     <Group justify="space-between" align="flex-end" mb="lg" wrap="wrap" gap="md">
@@ -23,7 +24,7 @@ export function PageHeader({ title, description, actions, above }: { title: Reac
   );
 }
 
-/** Página com largura máxima e espaçamento padrão. */
+/** Page with a max width and the default spacing. */
 export function Page({ children, wide, narrow }: { children: ReactNode; wide?: boolean; narrow?: boolean }) {
   return (
     <Box px={{ base: 'md', sm: 'xl' }} py="xl" pb={80} maw={narrow ? 480 : wide ? 1600 : 1280} mx="auto">
@@ -32,7 +33,7 @@ export function Page({ children, wide, narrow }: { children: ReactNode; wide?: b
   );
 }
 
-/** Estado vazio: ícone, título, explicação e uma ação. */
+/** Empty state: icon, title, explanation and an action. */
 export function Empty({ icon, title, children, action }: { icon?: ReactNode; title?: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <Paper p="xl" withBorder className="empty-state">
@@ -58,7 +59,7 @@ export function Empty({ icon, title, children, action }: { icon?: ReactNode; tit
   );
 }
 
-/** Título pequeno de seção (maiúsculas, discreto), com ícone opcional. */
+/** Small section title (uppercase, muted), with an optional icon. */
 export function SectionTitle({ children, icon, right }: { children: ReactNode; icon?: ReactNode; right?: ReactNode }) {
   return (
     <Group gap={6} mb={8} justify="space-between" wrap="nowrap">
@@ -73,8 +74,8 @@ export function SectionTitle({ children, icon, right }: { children: ReactNode; i
   );
 }
 
-/** Link que executa uma ação (sem navegar). */
-export function ActionLink({ onClick, children, size = 'sm' }: { onClick: () => void; children: ReactNode; size?: string }) {
+/** Link that runs an action (without navigating). */
+export function ActionLink({ onClick, children, size = 'sm' }: { onClick: () => void; children?: ReactNode; size?: string }) {
   return (
     <Anchor
       component="button"
@@ -90,7 +91,7 @@ export function ActionLink({ onClick, children, size = 'sm' }: { onClick: () => 
   );
 }
 
-/** Linhas "fantasma" enquanto a lista carrega. */
+/** "Ghost" rows while the list loads. */
 export function LoadingRows({ count = 6, height = 72 }: { count?: number; height?: number }) {
   return (
     <Stack gap="xs">
@@ -101,20 +102,21 @@ export function LoadingRows({ count = 6, height = 72 }: { count?: number; height
   );
 }
 
-/** Marca do site: um bloquinho de grama. */
+/** Site mark: a little grass block. */
 export function BrandMark({ size = 26 }: { size?: number }) {
   return <Box className="brand-mark" w={size} h={size} />;
 }
 
-/** "há 5 min", "há 2 dias"… */
+/** "5 min ago", "2 days ago"… in the current language. */
 export function timeAgo(ts: number) {
   const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return 'agora mesmo';
+  if (s < 60) return i18n.t('common.justNow');
+  const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto', style: 'short' });
   const m = Math.round(s / 60);
-  if (m < 60) return `há ${m} min`;
+  if (m < 60) return rtf.format(-m, 'minute');
   const h = Math.round(m / 60);
-  if (h < 24) return `há ${h} h`;
+  if (h < 24) return rtf.format(-h, 'hour');
   const d = Math.round(h / 24);
-  if (d < 30) return `há ${d} dia${d > 1 ? 's' : ''}`;
-  return new Date(ts).toLocaleDateString('pt-BR');
+  if (d < 30) return rtf.format(-d, 'day');
+  return new Date(ts).toLocaleDateString(locale());
 }

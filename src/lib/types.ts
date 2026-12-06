@@ -1,4 +1,4 @@
-export { ENV_LABEL, ENVS, envDetail, LOADERS, loaderMatches, modEnv, mrModId, cfModId, depModId, SOURCE_LABEL } from '../../shared/mods';
+export { ENVS, LOADERS, loaderMatches, modEnv, mrModId, cfModId, depModId, SOURCE_LABEL } from '../../shared/mods';
 export type {
   DepSummary,
   DepType,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Box, Card, Group, NumberInput, Text, TextInput } from '@mantine/core';
 import { IconCpu } from '@tabler/icons-react';
 import { updatePack } from '../lib/packs';
@@ -9,16 +10,17 @@ const toGb = (mb?: number) => (mb ? mb / 1024 : '');
 const toMb = (gb: string | number) => (typeof gb === 'number' && gb > 0 ? Math.round(gb * 1024) : undefined);
 
 /**
- * Memória e argumentos Java recomendados. Vão com a próxima versão publicada: o zip do Prism já nasce com eles,
- * e nas atualizações o Workbench Sync avisa quem ainda estava com a recomendação anterior.
+ * Recommended memory and Java arguments. They go out with the next published version: the Prism zip starts with them,
+ * and on updates Workbench Sync warns players who were still on the previous recommendation.
  */
 export function InstanceSettingsCard({ pack }: { pack: Pack }) {
+  const { t } = useTranslation();
   const saved = pack.instanceSettings ?? {};
   const [memory, setMemory] = useState<string | number>(toGb(saved.memoryMb));
   const [minMemory, setMinMemory] = useState<string | number>(toGb(saved.minMemoryMb));
   const [args, setArgs] = useState(saved.javaArgs ?? '');
 
-  // quando o pack muda por fora (restaurar versão, outra aba), acompanha; o que este cartão gravou, não
+  // follow changes made elsewhere (version restore, another tab); not the ones this card saved itself
   const mine = useRef(JSON.stringify(saved));
   useEffect(() => {
     if (JSON.stringify(saved) === mine.current) return;
@@ -44,22 +46,21 @@ export function InstanceSettingsCard({ pack }: { pack: Pack }) {
     <Card p="md">
       <Group gap={6} mb={2}>
         <IconCpu size={16} />
-        <Text fw={700}>Instância recomendada</Text>
+        <Text fw={700}>{t('versions.instance.title')}</Text>
       </Group>
       <Text size="xs" c="dimmed" mb="sm">
-        Vai com a próxima versão publicada. A instância do Prism já nasce com estes valores. Nas atualizações nada é trocado sozinho: o Workbench Sync avisa quem ainda estava com a recomendação
-        anterior e nunca mexe no que o jogador escolheu.
+        {t('versions.instance.hint')}
       </Text>
       <Group grow align="flex-start" gap="sm">
         <NumberInput
           size="xs"
-          label="Memória recomendada"
+          label={t('versions.instance.memory')}
           suffix=" GB"
           min={1}
           max={64}
           step={0.5}
           decimalScale={1}
-          placeholder="sem recomendação"
+          placeholder={t('versions.instance.none')}
           value={memory}
           onChange={(v) => {
             setMemory(v);
@@ -68,14 +69,14 @@ export function InstanceSettingsCard({ pack }: { pack: Pack }) {
         />
         <NumberInput
           size="xs"
-          label="Mínima"
-          description="Abaixo disso o Workbench Sync avisa sempre"
+          label={t('versions.instance.minimum')}
+          description={t('versions.instance.minimumHint')}
           suffix=" GB"
           min={1}
           max={64}
           step={0.5}
           decimalScale={1}
-          placeholder="opcional"
+          placeholder={t('versions.instance.optional')}
           value={minMemory}
           onChange={(v) => {
             setMinMemory(v);
@@ -86,8 +87,8 @@ export function InstanceSettingsCard({ pack }: { pack: Pack }) {
       <Box mt="sm">
         <TextInput
           size="xs"
-          label="Argumentos Java"
-          placeholder="opcional, ex.: -XX:+UseZGC -XX:+ZGenerational"
+          label={t('versions.instance.javaArgs')}
+          placeholder={t('versions.instance.javaArgsPlaceholder')}
           ff="monospace"
           value={args}
           onChange={(e) => {

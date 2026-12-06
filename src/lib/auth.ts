@@ -20,7 +20,7 @@ export function useCurrentUser(): { user: CurrentUser | null; loading: boolean }
 
 export const isModerator = (u: CurrentUser | null) => u?.role === 'moderator' || u?.role === 'admin';
 
-/** Manda para o login e volta para a página atual depois. */
+/** Sends to the login page and comes back to the current page afterwards. */
 export function goLogin() {
   sessionStorage.setItem('afterLogin', window.location.hash || '#/catalog');
   go('login');

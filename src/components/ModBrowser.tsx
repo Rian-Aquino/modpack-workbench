@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '../i18n';
 import { Alert, Badge, Box, Button, CloseButton, Group, Loader, Paper, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core';
 import {
   IconAlertTriangle,
@@ -17,11 +19,12 @@ import {
   IconTag,
 } from '@tabler/icons-react';
 import type { ModInfo, ModSource, Pack } from '../lib/types';
-import { ENV_LABEL, ENVS, LOADERS, type KnownEnv } from '../lib/types';
+import { ENVS, LOADERS, type KnownEnv } from '../lib/types';
+import { envLabel } from '../lib/labels';
 import { lookupCurseforgeMod, parseCurseforgeId, searchMods, useCurseforgeConfig, useGameVersions } from '../lib/mods';
 import { acceptedTags, useModTags, usePairs, useTagIndex } from '../lib/community';
 import { loaderLabel } from '../lib/packCheck';
-import { isAccepted, PAIR_SHORT } from '../../shared/community';
+import { isAccepted } from '../../shared/community';
 import { activeBridges } from '../../shared/bridges';
 import { ENV_ICON, EnvBadge, fmtDownloads, ModIcon, SourceBadge } from './common';
 import { AddToPackMenu } from './AddToPack';
@@ -37,11 +40,12 @@ interface Hint {
 const HINT_COLOR = { error: 'red', warn: 'yellow', ok: 'grass' };
 
 /**
- * Busca de mods: texto e filtros vão para o Modrinth ou o CurseForge (seletor de fonte); filtro por
- * tag (ou "sem tag") usa o catálogo do servidor, com as duas fontes. As tags da comunidade aparecem por cima de cada resultado.
- * Com `pack`, vira o seletor do montador: filtra pela versão/loader do pack e mostra avisos.
+ * Mod search: text and filters go to Modrinth or CurseForge (source picker); filtering by
+ * tag (or "no tag") uses the server's catalog, with both sources. Community tags show on top of each result.
+ * With `pack`, it becomes the pack builder's picker: filters by the pack's version/loader and shows warnings.
  */
 export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; onOpen: (id: string) => void; onAdd?: (id: string) => void; initialTag?: string }) {
+  const { t: tr } = useTranslation();
   const index = useTagIndex();
   const gameVersions = useGameVersions();
   const [q, setQ] = useState('');
@@ -49,9 +53,9 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
   const curseforge = cfConfig && cfConfig.enabled;
   const [source, setSource] = useState<ModSource>('modrinth');
   const [tag, setTag] = useState(initialTag ?? '');
-  // sem a busca do CurseForge, o campo de texto recebe o ID do projeto (o filtro por tag continua usando o catálogo do servidor)
+  // without CurseForge search, the text field takes the project ID (the tag filter still uses the server's catalog)
   const idMode = source === 'curseforge' && cfConfig?.search === false && !tag;
-  // no pack, o filtro de loader inclui os loaders que uma ponte do pack carrega (ex.: NeoForge + Fabric com o Sinytra Connector)
+  // in a pack, the loader filter includes the loaders a bridge in the pack can load (e.g. NeoForge + Fabric with Sinytra Connector)
   const bridges = pack ? activeBridges(pack.loader, pack.modIds) : [];
   const packLoader = pack ? [...new Set([pack.loader, ...bridges.flatMap((b) => b.guests)])].join(',') : '';
   const [loader, setLoader] = useState<string>(packLoader);
@@ -64,7 +68,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
 
-  // no pack, acompanha a versão/loader se o pack mudar
+  // in a pack, follow the version/loader if the pack changes
   useEffect(() => {
     if (pack) {
       setLoader(packLoader);
@@ -85,11 +89,11 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
       try {
         if (idMode) {
           const id = parseCurseforgeId(params.q);
-          if (id === 'slug-link') throw new Error('Esse link tem o nome do mod, não o ID. Na página do mod no CurseForge, copie o "Project ID" (fica na lateral, em "About Project").');
-          if (params.q && id === null) throw new Error('Cole o número do Project ID (ex.: 245755) ou um link com ele.');
+          if (id === 'slug-link') throw new Error(i18n.t('browser.errors.slugLink'));
+          if (params.q && id === null) throw new Error(i18n.t('browser.errors.notAnId'));
           const mod = id === null ? undefined : await lookupCurseforgeMod(id);
           if (stale) return;
-          if (id !== null && !mod) throw new Error(`Nenhum mod de Minecraft no CurseForge com o ID ${id}.`);
+          if (id !== null && !mod) throw new Error(i18n.t('browser.errors.noCfMod', { id }));
           setHits(mod ? [mod] : []);
           setTotal(mod ? 1 : 0);
           setFrom('curseforge');
@@ -130,20 +134,20 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
     setLoading(false);
   };
 
-  // tags dos resultados e do pack
+  // tags of the results and of the pack
   const ids = useMemo(() => [...new Set([...hits.map((h) => h.id), ...(pack?.modIds ?? [])])], [hits, pack?.modIds]);
   const modTags = useModTags(ids);
   const pairs = usePairs(pack?.modIds ?? [], 'involving');
   const inPack = useMemo(() => new Set(pack?.modIds ?? []), [pack?.modIds]);
 
-  // capacidade aceita -> nomes dos mods do pack que já a têm
+  // accepted capability -> how many mods of the pack already have it
   const covered = useMemo(() => {
     const map = new Map<string, number>();
     for (const id of pack?.modIds ?? []) for (const s of acceptedTags(modTags.get(id))) if (index.byId.get(s.tagId)?.kind === 'capability') map.set(s.tagId, (map.get(s.tagId) ?? 0) + 1);
     return map;
   }, [pack?.modIds, modTags, index]);
 
-  // avisos por candidato a partir das relações votadas com mods do pack
+  // hints per candidate from the voted relations with mods of the pack
   const pairHints = useMemo(() => {
     const out = new Map<string, Hint[]>();
     for (const c of pairs) {
@@ -151,7 +155,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
       const [cand, otherName] = inPack.has(c.modA) && !inPack.has(c.modB) ? [c.modB, c.nameA] : inPack.has(c.modB) && !inPack.has(c.modA) ? [c.modA, c.nameB] : [null, null];
       if (!cand) continue;
       const level: Hint['level'] = c.kind === 'incompatible' ? 'error' : c.kind === 'complementary' ? 'ok' : 'warn';
-      out.set(cand, [...(out.get(cand) ?? []), { level, text: `${PAIR_SHORT[c.kind]} com ${otherName}` }]);
+      out.set(cand, [...(out.get(cand) ?? []), { level, text: i18n.t('browser.pairWith', { kind: i18n.t(`community.pair.${c.kind}.short`), mod: otherName }) }]);
     }
     return out;
   }, [pairs, inPack]);
@@ -181,14 +185,14 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
         <TextInput
           size={pack ? 'sm' : 'md'}
           leftSection={idMode ? <IconHash size={18} /> : <IconSearch size={18} />}
-          placeholder={idMode ? 'ID do projeto no CurseForge — ex.: 245755 (ou um link …/projects/245755)' : pack ? 'Buscar mods para este pack…' : 'Buscar mods por nome — ex.: sodium, create, jei…'}
+          placeholder={idMode ? tr('browser.placeholder.cfId') : pack ? tr('browser.placeholder.pack') : tr('browser.placeholder.catalog')}
           value={q}
           onChange={(e) => setQ(e.currentTarget.value)}
           autoFocus={!pack}
-          rightSection={loading ? <Loader size={16} /> : q ? <CloseButton size="sm" onClick={() => setQ('')} aria-label="Limpar busca" /> : null}
+          rightSection={loading ? <Loader size={16} /> : q ? <CloseButton size="sm" onClick={() => setQ('')} aria-label={tr('browser.clearSearch')} /> : null}
         />
         <Group gap="xs" wrap="wrap">
-          <Tooltip label="O servidor ainda não tem a chave da API do CurseForge (CURSEFORGE_API_KEY)." disabled={curseforge !== false}>
+          <Tooltip label={tr('browser.noCfKey')} disabled={curseforge !== false}>
             <SegmentedControl
               size="xs"
               value={source}
@@ -208,10 +212,10 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
             allowDeselect={false}
             value={tag}
             onChange={(v) => setTag(v ?? '')}
-            nothingFoundMessage="Nenhuma tag"
+            nothingFoundMessage={tr('browser.noTag')}
             data={[
-              { value: '', label: 'Todas as tags' },
-              { value: '__none', label: 'Sem tag ainda' },
+              { value: '', label: tr('browser.allTags') },
+              { value: '__none', label: tr('browser.untagged') },
               ...tagOptions.map((t) => ({ value: t.id, label: t.category ? t.label : `${t.label} (${t.count})` })),
             ]}
           />
@@ -224,8 +228,10 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
             value={loader}
             onChange={(v) => setLoader(v ?? '')}
             data={[
-              { value: '', label: 'Qualquer loader' },
-              ...(packLoader.includes(',') ? [{ value: packLoader, label: `${packLoader.split(',').map(loaderLabel).join(' + ')} (via ${bridges.map((b) => b.name).join(', ')})` }] : []),
+              { value: '', label: tr('browser.anyLoader') },
+              ...(packLoader.includes(',')
+                ? [{ value: packLoader, label: tr('browser.viaBridge', { loaders: packLoader.split(',').map(loaderLabel).join(' + '), bridges: bridges.map((b) => b.name).join(', ') }) }]
+                : []),
               ...LOADERS.map((l) => ({ value: l, label: loaderLabel(l) })),
             ]}
           />
@@ -238,7 +244,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
             allowDeselect={false}
             value={mc}
             onChange={(v) => setMc(v ?? '')}
-            data={[{ value: '', label: 'Qualquer versão' }, ...(mc && !gameVersions.includes(mc) ? [mc, ...gameVersions] : gameVersions).map((v) => ({ value: v, label: v }))]}
+            data={[{ value: '', label: tr('browser.anyVersion') }, ...(mc && !gameVersions.includes(mc) ? [mc, ...gameVersions] : gameVersions).map((v) => ({ value: v, label: v }))]}
           />
           <Select
             {...sel}
@@ -251,25 +257,25 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
             allowDeselect={false}
             value={env}
             onChange={(v) => setEnv((v ?? '') as KnownEnv | '')}
-            data={[{ value: '', label: 'Qualquer lado' }, ...ENVS.map((e) => ({ value: e, label: ENV_LABEL[e] }))]}
+            data={[{ value: '', label: tr('browser.anySide') }, ...ENVS.map((e) => ({ value: e, label: envLabel(e) }))]}
           />
           {filtered && (
             <Button size="xs" variant="subtle" color="gray" leftSection={<IconFilterOff size={14} />} onClick={clear}>
-              {pack ? `Voltar para ${pack.mcVersion} / ${packLoader.split(',').map(loaderLabel).join(' + ')}` : 'Limpar filtros'}
+              {pack ? tr('browser.backToPack', { mc: pack.mcVersion, loader: packLoader.split(',').map(loaderLabel).join(' + ') }) : tr('browser.clearFilters')}
             </Button>
           )}
           <Text size="xs" c="dimmed" ml="auto">
-            {firstLoad ? 'Buscando…' : `${total.toLocaleString('pt-BR')} mod(s)`}
+            {firstLoad ? tr('browser.searching') : tr('browser.count', { count: total, n: total.toLocaleString(i18n.language) })}
           </Text>
         </Group>
         {idMode && (
           <Text size="xs" c="dimmed">
-            A busca do CurseForge está desligada por enquanto: cole o <b>Project ID</b> do mod, que aparece na página dele no curseforge.com (na lateral, em “About Project”).
+            <Trans i18nKey="browser.cfIdHint" components={{ b: <b /> }} />
           </Text>
         )}
         {from === 'server' && (
           <Text size="xs" c="dimmed">
-            Filtrando por tag: aparecem só os mods que já passaram pelo site e foram marcados pela comunidade.
+            {tr('browser.tagFilterHint')}
           </Text>
         )}
       </Stack>
@@ -280,11 +286,11 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
         </Alert>
       ) : (
         error && (
-          <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title="A busca falhou">
+          <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title={tr('browser.searchFailed')}>
             <Group justify="space-between">
               <Text size="sm">{error}</Text>
               <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} onClick={() => setRetry((n) => n + 1)}>
-                Tentar de novo
+                {tr('browser.tryAgain')}
               </Button>
             </Group>
           </Alert>
@@ -294,26 +300,22 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
       {firstLoad ? (
         <LoadingRows count={pack ? 5 : 8} height={pack ? 72 : 96} />
       ) : idMode && !error && hits.length === 0 ? (
-        <Empty icon={<IconHash size={26} />} title="Adicione pelo ID do projeto">
-          Abra o mod no curseforge.com, copie o Project ID (na lateral, em “About Project”) e cole no campo acima.
+        <Empty icon={<IconHash size={26} />} title={tr('browser.addById')}>
+          {tr('browser.addByIdHint')}
         </Empty>
       ) : !loading && !error && hits.length === 0 ? (
         <Empty
           icon={tag === '__none' ? <IconConfetti size={26} /> : <IconSearchOff size={26} />}
-          title={tag === '__none' ? 'Todos marcados!' : 'Nada encontrado'}
+          title={tag === '__none' ? tr('browser.allTagged') : tr('browser.nothingFound')}
           action={
             filtered ? (
               <Button variant="default" size="xs" onClick={clear}>
-                Limpar filtros
+                {tr('browser.clearFilters')}
               </Button>
             ) : undefined
           }
         >
-          {tag === '__none'
-            ? 'Todos os mods que já passaram pelo site têm tag.'
-            : tag
-              ? 'Nenhum mod com essa tag (e esses filtros) ainda. Busque o mod pelo nome e vote a tag nele.'
-              : 'Tente outro nome ou tire algum filtro.'}
+          {tag === '__none' ? tr('browser.allTaggedHint') : tag ? tr('browser.noModWithTag') : tr('browser.tryOther')}
         </Empty>
       ) : (
         <Stack gap="xs" style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 150ms' }}>
@@ -335,7 +337,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
                       {m.source === 'curseforge' && <SourceBadge mod={m} />}
                       {added && (
                         <Badge size="sm" color="grass" leftSection={<IconCheck size={12} />}>
-                          no pack
+                          {tr('browser.inPack')}
                         </Badge>
                       )}
                     </Group>
@@ -347,12 +349,12 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
                     </Group>
                     {hints.map((h, i) => (
                       <Text key={i} size="xs" c={HINT_COLOR[h.level]} mt={4}>
-                        {h.level === 'ok' ? '✓' : '!'} Comunidade: {h.text}
+                        {h.level === 'ok' ? '✓' : '!'} {tr('browser.communityHint', { text: h.text })}
                       </Text>
                     ))}
                     {capOverlap.length > 0 && (
                       <Text size="xs" c="yellow" mt={4}>
-                        ! O pack já tem mod com {capOverlap.map((s) => `“${index.byId.get(s.tagId)?.name}”`).join(', ')}
+                        ! {tr('browser.capOverlap', { tags: capOverlap.map((s) => `“${index.byId.get(s.tagId)?.name}”`).join(', ') })}
                       </Text>
                     )}
                   </Box>
@@ -369,7 +371,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
                           onAdd(m.id);
                         }}
                       >
-                        {added ? 'No pack' : 'Adicionar'}
+                        {added ? tr('browser.inPackButton') : tr('browser.add')}
                       </Button>
                     ) : (
                       <AddToPackMenu mod={m} compact />
@@ -392,7 +394,7 @@ export function ModBrowser({ pack, onOpen, onAdd, initialTag }: { pack?: Pack; o
           })}
           {hits.length < total && (
             <Button variant="default" mt={4} loading={loading} onClick={loadMore} fullWidth>
-              Carregar mais
+              {tr('common.loadMore')}
             </Button>
           )}
         </Stack>
